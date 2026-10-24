@@ -23,7 +23,7 @@ async function eventually(predicate) {
   assert.fail('terminal failure did not settle')
 }
 
-async function fixture(t, { captainStatus = 'idle', fallback, captainOffline = false, rejectDelivery = false } = {}) {
+async function fixture(t, { captainStatus = 'idle', fallback, captainOffline = false, rejectDelivery = false, fixedSelection = false } = {}) {
   const workspace = await mkdtemp(join(tmpdir(), 'dsh-member-failure-'))
   const pendingFailures = []
   let settleOnCleanup = () => {}
@@ -61,6 +61,12 @@ async function fixture(t, { captainStatus = 'idle', fallback, captainOffline = f
       } }],
       append(type, data) { sessionEvents.push({ type, data }) },
     },
+  }
+  const selections = [], cancellations = [], continuations = []
+  if (fixedSelection) {
+    child.model = { current: () => selections.at(-1) ?? { provider: 'fake', model: 'primary' }, select(value) { selections.push(value) } }
+    child.cancel = (...args) => cancellations.push(args)
+    child.followup = message => continuations.push(message)
   }
   await createTeamDir(stateRoot, {
     id: 'team', name: 'Team', captainSessionId: captain.id, createdAt: 1, taskSeq: 1,
@@ -140,7 +146,7 @@ async function fixture(t, { captainStatus = 'idle', fallback, captainOffline = f
   }
   settleOnCleanup = settleSilently
   return {
-    stateRoot, steers, deliveries, warnings, listeners, child, sessionEvents, memberError, payload, settleSilently,
+    stateRoot, steers, deliveries, warnings, listeners, child, selections, cancellations, continuations, sessionEvents, memberError, payload, settleSilently,
     state: () => readTeam(stateRoot, 'team'),
     mailbox: () => readMailbox(stateRoot, 'team', 'captain'),
     unread: () => readUnreadMailbox(stateRoot, 'team', 'captain'),
@@ -170,6 +176,39 @@ await test('request handler delegates recovery and leaves exhausted requests ope
   assert.deepEqual(await h.retry(normal), { kind: 'retry' })
   assert.equal(await h.retry(normal), undefined)
   assert.equal((await h.state()).tasks[0].status, 'in_progress')
+})
+
+await test('step-fixed model fallback selects a fresh turn without failing or reassigning the task', async t => {
+  const h = await fixture(t, { fixedSelection: true, fallback: { provider: 'backup', model: 'backup-model' } })
+  assert.deepEqual(h.selections, [{ provider: 'fake', model: 'primary' }], 'selection must be recorded before step preparation')
+  assert.equal(await h.memberError(h.payload(undefined, 'AUTH')), undefined, 'never retry a step with a fixed primary route')
+  assert.deepEqual(h.selections.at(-1), { provider: 'backup', model: 'backup-model' })
+  assert.deepEqual(h.cancellations, [[{ kind: 'hook', reason: 'AgentTeams model fallback' }, { keepInbox: true }]])
+  assert.equal(h.continuations.length, 1)
+  assert.match(JSON.stringify(h.continuations[0]), /continue/i)
+  assert.equal((await h.state()).tasks[0].attemptId, 'a1')
+  assert.equal((await h.state()).tasks[0].status, 'in_progress')
+  assert.equal((await h.mailbox()).length, 0)
+  assert.equal((await h.state()).members[0].activeModel, 'backup-model')
+})
+
+await test('cancellation during fallback persistence never restarts work or leaves a stale live route', async t => {
+  const h = await fixture(t, { fixedSelection: true, fallback: { provider: 'backup', model: 'backup-model' } })
+  const abort = new AbortController()
+  let release, ready
+  const locked = new Promise(resolve => { ready = resolve })
+  const lock = withTeamLock(`team:${h.stateRoot}:team`, async () => { ready(); await new Promise(resolve => { release = resolve }) })
+  await locked
+  const recovery = h.memberError(h.payload(undefined, 'AUTH', abort.signal))
+  abort.abort({ kind: 'user' })
+  release()
+  await lock
+  await recovery
+  assert.equal(h.continuations.length, 0)
+  assert.equal(h.cancellations.length, 0)
+  assert.deepEqual(h.selections.at(-1), { provider: 'backup', model: 'backup-model' })
+  assert.equal((await h.state()).members[0].activeModel, 'backup-model')
+  assert.equal((await h.state()).tasks[0].attemptId, 'a1')
 })
 
 await test('fallback recovers once and exhausted fallback still delegates without failing the task', async t => {

@@ -814,7 +814,11 @@ export function installMemberSelectionRuntime(
     // Legacy teams still need failure reporting even without a saved route.
     if (selection === undefined) return () => { disposeFailure(); cleanupAdmission() }
     const selectionRef = { current: modelSelection(selection), assembled: undefined as ModelSelection | undefined }
-    const disposeSelection = installModelSelection(childCtx, selectionRef)
+    // RC3 owns selection on the Agent and captures it before pre-step. The
+    // historical installModelSelection(ref) bridge is ignored by that host.
+    const fixedModel = (child as Agent & { model?: { select(selection: ModelSelection): void } }).model
+    if (fixedModel !== undefined) fixedModel.select(selectionRef.current)
+    const disposeSelection = fixedModel === undefined ? installModelSelection(childCtx, selectionRef) : () => undefined
     const fallback = selection.fallback
     let switched = false
     const disposeFallback = childCtx.on('agent/request-error', async (payload, next) => {
@@ -833,6 +837,23 @@ export function installMemberSelectionRuntime(
           ctx.logger.warn(`agent-teams: failed to persist fallback route: ${String(error)}`)
         })
         ctx.logger.warn(`agent-teams: member ${child.id} switching to fallback ${fallback.provider}/${fallback.model} after ${payload.failure.code}`)
+        if (fixedModel !== undefined) {
+          // A retry retains the prepared step's primary route. End that turn
+          // with a hook cancellation, preserving queued steering, then latch a
+          // new turn so tools/prompts are prepared against the fallback model.
+          // The request failed before tools could run; the same task attempt
+          // and already-admitted history remain authoritative.
+          fixedModel.select(transition.selection)
+          // An intervening user/parent cancellation must not restart work;
+          // still synchronize the future route with the durable fallback.
+          if (payload.signal.aborted) return
+          child.cancel({ kind: 'hook', reason: 'AgentTeams model fallback' }, { keepInbox: true })
+          child.followup(createUserMessage({
+            content: [{ type: 'text', text: 'AgentTeams model fallback: continue the current assignment with the same task and attempt_id; do not repeat completed tool actions.' }],
+            source: agentTeamsSource({ kind: 'agent-teams' }, observedSessionFormatVersion(child)),
+          }))
+          return
+        }
         return { kind: 'retry' as const }
       }
       return next()
