@@ -113,8 +113,13 @@ export function apply(ctx) {
         ];
         const optionalObservations = [];
         let callSeq = 0;
-        const execute = (agent, name, args) => ctx.tools.execute({ name: `agent_teams_${name}`, arguments: args,
-            callId: ToolCallId(`optional-member-${++callSeq}`), agent, signal: new AbortController().signal });
+        const execute = async (agent, name, args) => {
+            try {
+                const batch = await ctx.tools.execute({ calls: [{ type: 'tool-call', id: ToolCallId(`optional-member-${++callSeq}`), name: `agent_teams_${name}`, arguments: JSON.stringify(args) }], agent, signal: new AbortController().signal });
+                assert.equal(batch.results.length, 1);
+                return batch.results[0].result;
+            } catch (error) { throw new Error(`Direct tool ${name} failed: ${String(error.cause ?? error)}`, { cause: error }); }
+        };
         for (const [label, plan] of [
             ['empty-arrays', { members: [], tasks: [] }],
             ['blank-member', { members: [{ name: '', role: '', provider: '', model: '', reasoning_effort: '', tool_policy: '' }], tasks: [] }],

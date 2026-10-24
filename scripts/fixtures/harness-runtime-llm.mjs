@@ -1,4 +1,4 @@
-import { LlmAdapter, ToolCallId, LlmError } from '@deepseek-ai/dsh-llm';
+import { LlmAdapter, ToolCallId } from '@deepseek-ai/dsh-llm';
 import { appendFileSync, readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -34,8 +34,12 @@ class FixtureAdapter extends LlmAdapter {
             teamSchemaBytes: Buffer.byteLength(JSON.stringify(teamTools)), teamTools: teamTools.map(t => t.name) });
         record({ event: 'request', sessionId: options.sessionId, purpose: options.purpose, provider: options.provider, model: options.model, reasoningEffort: options.reasoningEffort, isMember, toolNames: (options.tools ?? []).map(t => t.name), called: names, lastToolText: toolText.slice(-12000), userText: userText.slice(-6000), userMessages: options.messages.filter(m => m.role === 'user').map(m => m.content.filter(b => b.type === 'text').map(b => b.text).join('\n')) });
         let chunks;
-        if (isMember && options.model === 'fixture-failing' && userText.includes('AgentTeams automatic task assignment'))
-            throw new LlmError('Runtime fixture rejected primary route', 'AUTH', { status: 401 });
+        // The RC3 agent loop dispatches agent/request-error only for a
+        // completed error finish, not for an adapter generator throw.
+        if (isMember && options.model === 'fixture-failing' && userText.includes('AgentTeams automatic task assignment')) {
+            yield { type: 'finish', reason: { kind: 'error', failure: { message: 'Runtime fixture rejected primary route', code: 'AUTH', status: 401 } } };
+            return;
+        }
         if (options.purpose)
             chunks = textChunks('Runtime lab');
         else if (!process.env.LAB_TEAMS)

@@ -69,8 +69,9 @@ export function apply(ctx) {
     const workerId = state().members.find(m => m.name === 'worker').id;
     await until(() => gates.has(workerId), 'first actual assignment');
     const assertMemberDenied = async label => {
-      const result = await ctx.tools.execute({ name: 'agent_teams_create', arguments: { name: 'Forbidden nested team', description: 'Must be rejected', approval: 'required' },
-        callId: ToolCallId(`denied-${label}`), agent: ctx.agents.get(workerId), signal: new AbortController().signal });
+      const worker = ctx.agents.get(workerId);
+      const batch = await ctx.tools.execute({ calls: [{ type: 'tool-call', id: ToolCallId(`denied-${label}`), name: 'agent_teams_create', arguments: JSON.stringify({ name: 'Forbidden nested team', description: 'Must be rejected', approval: 'required' }) }], agent: worker, signal: new AbortController().signal });
+      const result = batch.results[0]?.result;
       assert.equal(result.isError, true, 'captain-only tool must reject actual member execution');
       assert.match(JSON.stringify(result), /unknown tool|UNKNOWN_TOOL/, 'must fail at tool admission, not business validation');
       record({ event: 'stability-member-tool-denied', phase: label });
@@ -82,7 +83,8 @@ export function apply(ctx) {
       assert.equal(ctx.tools.get('lab_forbidden', live), undefined);
       const prompt = await ctx.systemPrompt.assemble({ agent: live, scope: live });
       assert.equal(prompt.sections.filter(section => section.text.includes('HMR_ROLE_MARKER')).length, 1);
-      const result = await ctx.tools.execute({ name: 'lab_forbidden', arguments: {}, callId: ToolCallId('hmr-denied'), agent: live, signal: new AbortController().signal });
+      const batch = await ctx.tools.execute({ calls: [{ type: 'tool-call', id: ToolCallId('hmr-denied'), name: 'lab_forbidden', arguments: '{}' }], agent: live, signal: new AbortController().signal });
+      const result = batch.results[0]?.result;
       assert.equal(result.isError, true);
       assert.match(JSON.stringify(result), /unknown tool|UNKNOWN_TOOL/);
     };

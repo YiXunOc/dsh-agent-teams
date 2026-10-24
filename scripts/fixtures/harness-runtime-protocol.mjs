@@ -119,7 +119,11 @@ export function apply(ctx) {
             ctx.effect(() => () => handle.dispose());
             let agent = handle.agent; await agent.whenIdle();
             const scenario = { label, ptc, phase: 'plan', step: 0 }; cases.set(agent.id, scenario);
-            let restore = ptc ? agent.ctx.tools.presentAs('ptc') : agent.ctx.tools.restrict({ allow: businessNames });
+            let restore = ptc ? () => undefined : agent.ctx.tools.restrict({ allow: businessNames });
+            if (ptc) {
+                const { apply: mountPtcExecutor } = await import('@deepseek-ai/dsh-tool-executor-ptc');
+                mountPtcExecutor(agent.ctx, {});
+            }
             const beforeUsage = await usage(agent); assertProtocol(beforeUsage);
             if (!ptc) {
                 const exposed = (await ctx.systemPrompt.assemble({ agent, scope: agent })).tools.map(tool => tool.name);
