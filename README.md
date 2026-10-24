@@ -36,7 +36,9 @@ Ask in natural language. The plugin provides the team protocol, 14 coordination 
 
 ## Releases
 
-[v0.1.24-rc.1](./release-notes/v0.1.24-rc.1.md) fixes team identity, member model routing, quality and repair gates, and cold fork recovery, and adds owner-configured member tool policies. This local integration candidate is not published to npm; the recommended host remains Harness `0.2.0-rc.2` (its `next` channel). See the exact [support matrix](./compatibility.json).
+**LOCAL-ONLY CANDIDATE — NOT PUBLISHED OR WINDOWS-ACCEPTED.** This 0.1.27-rc.1 semantic merge retains the dev-portable member dispatch fix; Harness RC3 at `4d11df254394c58697b1402598a7f3a7f38d8983` is a pinned source candidate only. See [RC3 evidence](./docs/dsh-0.2.1-rc.3-source-compatibility.md).
+
+[v0.1.27-rc.1](./release-notes/v0.1.26.md) refreshes the team workspace with completion and inbox cards, preserves the distinct claimed state, and fixes optional tool inputs and live host session-format detection. This local-only candidate is not published to npm; upstream v0.1.26 uses npm `latest`; the recommended Harness host remains `0.2.1-rc.2`. See the exact [support matrix](./compatibility.json) and [verification scope](./docs/maintenance-workflow.md).
 
 ## Why AgentTeams?
 
@@ -55,26 +57,26 @@ The conversation card and activity panel use Harness's official locale service. 
 
 ## Install and choose versions
 
-**The `0.1.24-rc.1` artifact is a local integration candidate, not an npm release. The published recommendation remains upstream v0.1.23 with Harness `0.2.0-rc.2`.**
+**Recommended pair: DeepSeek Harness `0.2.1-rc.2` + AgentTeams `0.1.27-rc.1`. The host remains an RC.**
 
 | Use case | DeepSeek Harness | AgentTeams plugin |
 | --- | --- | --- |
-| **Recommended** | **`0.2.0-rc.2`** | **`0.1.24-rc.1`** |
-| Previous recommended RC | `0.1.7-rc.2` | `0.1.24-rc.1` |
-| Legacy RC | `0.1.5-rc.1`, `0.1.5-rc.2`, `0.1.5-rc.3` | `0.1.24-rc.1` |
-| Retaining an older RC | `0.1.2-rc.1` | `0.1.24-rc.1` |
-| Developer Alpha testing | `0.1.2-alpha.5` | `0.1.24-rc.1` |
-| Retaining an older Alpha | `0.1.2-alpha.2` | `0.1.24-rc.1` |
+| **Recommended** | **`0.2.1-rc.2`** | **`0.1.27-rc.1`** |
+| Previous recommended RC | `0.2.1-rc.1`, `0.2.0-rc.2`, `0.1.7-rc.2` | `0.1.27-rc.1` |
+| Legacy RC | `0.1.5-rc.1`, `0.1.5-rc.2`, `0.1.5-rc.3` | `0.1.27-rc.1` |
+| Retaining an older RC | `0.1.2-rc.1` | `0.1.27-rc.1` |
+| Developer Alpha testing | `0.1.2-alpha.5` | `0.1.27-rc.1` |
+| Retaining an older Alpha | `0.1.2-alpha.2` | `0.1.27-rc.1` |
 
 ### Desktop app
 
 In the app sidebar, open **Plugins → Add plugin** and enter the npm package spec:
 
 ```text
-@nanmicoder/dsh-agent-teams@0.1.24-rc.1
+@nanmicoder/dsh-agent-teams
 ```
 
-Install it, then choose **Enable now**. If the host asks for a restart, restart the desktop app. The candidate package spec above is not published; install the verified local TGZ instead. an npm or GitHub webpage URL is not the same install source. For Git installation, use a commit containing the verified build outputs described below.
+This candidate is not on npm; use only the verified local TGZ in an authorized disposable Profile. To pin a version, append `@0.1.27-rc.1`. Install it, then choose **Enable now**. If the host asks for a restart, restart the desktop app. The package spec above is not published; an npm or GitHub webpage URL is not the same install source. For Git installation, use a commit containing the verified build outputs described below.
 
 The desktop app supplies its own Harness core and package manager. Upgrading the global CLI does not upgrade that core, and an ordinary standalone CLI cannot manage its desktop profile. The CLI carrier installed by the desktop app can manage that profile in `0.2.1-rc.2`. Check the embedded core against the compatibility list. Harness `0.2.1-rc.2` is now the exact published target; its RC status is unchanged. The earlier source-only `0.2.0` prediction is no longer a support declaration. See the [release migration evidence](./docs/harness-0.2.1-rc.2/README.md).
 
@@ -89,13 +91,13 @@ Skip this if you already run this version. Alpha is opt-in: select an exact Alph
 
 ### CLI / Web: 2. Install the AgentTeams plugin
 
-Install or upgrade from npm using the package name (resolves npm `latest`, currently `0.1.25`):
+Local-only candidate example (do not query npm; use the verified TGZ in a separate authorized Profile):
 
 ```sh
-dsh plugin --profile web add --save-exact @nanmicoder/dsh-agent-teams@0.1.24-rc.1
+dsh plugin --profile web add --save-exact @nanmicoder/dsh-agent-teams
 ```
 
-For a CLI-managed installation, replace `web` with your active CLI profile; use a local TGZ rather than the unpublished candidate npm spec. **Stop and restart that profile's Harness process, then refresh the browser.** Installing the plugin does not upgrade Harness; the host and plugin have independent `latest` channels.
+For a CLI-managed installation, replace `web` with your active CLI profile. **Stop and restart that profile's Harness process, then refresh the browser.** Installing the plugin does not upgrade Harness; the host and plugin have independent `latest` channels.
 
 For Git installation, use a Git package spec pinned to a commit containing the verified server, client, and type build outputs in `lib/`, rather than an npm webpage URL. The repository distributes these outputs so installation does not need a `prepare` hook or build-script approval. Source maintainers must run `pnpm build` and update the committed outputs whenever the source changes. Existing npm releases remain immutable.
 

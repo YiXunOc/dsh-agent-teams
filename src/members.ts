@@ -20,7 +20,7 @@ import { createUserMessage, LlmError, ReasoningEffortId } from '@deepseek-ai/dsh
 import * as dshSession from '@deepseek-ai/dsh-session'
 import type { Session, SessionId } from '@deepseek-ai/dsh-session'
 import { join } from 'node:path'
-import { guardSubagentDelivery, installContinuableMemberSetup, memberToolFilter, queueMemberPrompt, restrictableToolNames, startMemberWithLenientFilter, steerMemberPrompt, sessionOwnEvents, usesManagedActivations } from './harness-compat.ts'
+import { agentTeamsSource, observedSessionFormatVersion, type SessionFormatBearer, guardSubagentCreation, startMember, usesManagedActivations, guardSubagentDelivery, installContinuableMemberSetup, memberToolFilter, queueMemberPrompt, restrictableToolNames, startMemberWithLenientFilter, steerMemberPrompt, sessionOwnEvents } from './harness-compat.ts'
 import { memberSpawnRelaxableDeny } from './tool-policies.ts'
 import { markMailboxDelivered, appendMailbox, CAPTAIN_KEY, createMessage, readRetiredMemberIds, readTeamSync, readTeam, releaseMailboxDelivery, withTeamLock, writeTeam } from './state.ts'
 import { mailboxPrompt } from './mailbox.ts'
@@ -228,11 +228,11 @@ export function selectFallbackRoute(
 }
 
 /** Deliver a durable member report to the live captain at its next model step. */
-export function steerCaptainReport(captain: Pick<Agent, 'steer'>, from: string, content: string, receipt?: string): boolean {
+export function steerCaptainReport(captain: Pick<Agent, 'steer'> & SessionFormatBearer, from: string, content: string, receipt?: string): boolean {
   try {
     captain.steer(createUserMessage({
       content: [{ type: 'text', text: receipt ?? `AgentTeams message from member ${from}:\n\n${content}` }],
-      source: { kind: 'agent-teams' },
+      source: agentTeamsSource({ kind: 'agent-teams' }, observedSessionFormatVersion(captain)),
     }))
     return true
   } catch {
@@ -677,7 +677,8 @@ export function installMemberSelectionRuntime(
     const historicalComposition = descriptor.persona !== undefined && descriptor.toolFilter !== undefined
     const savedComposition = freshComposition === undefined && !historicalComposition
       ? savedMemberComposition(child.session, teamId, memberName, parentSessionId) : undefined
-    if (!historicalComposition && freshComposition === undefined && savedComposition === undefined) {
+    if (!historicalComposition && freshComposition === undefined && savedComposition === undefined
+      && readTeamSync(stateRoot, teamId)?.members.find(member => member.name === memberName && member.id === child.id)?.runtimeSetup === undefined) {
       throw new Error('agent-teams: saved member composition is unavailable')
     }
     const composition = freshComposition ?? savedComposition
@@ -1004,15 +1005,15 @@ export async function spawnMember(
   if (provider.prepareContinuable === undefined) {
     throw new Error(`agent-teams: provider "${config.provider}" does not support continuable members`)
   }
-  const capabilities = provider.capabilities as typeof provider.capabilities & { agentPreset?: boolean }
+  const capabilities = provider.capabilities as typeof provider.capabilities & { persona?: boolean; toolFilter?: boolean }
   const scopedComposition = capabilities.agentPreset === true && capabilities.persona === undefined
   if (scopedComposition && !selections.supportsScopedComposition) {
     throw new Error('agent-teams: member composition setup is unavailable for this provider')
   }
-  if (!scopedComposition && !provider.capabilities.persona) {
+  if (!scopedComposition && !capabilities.persona) {
     throw new Error(`agent-teams: provider "${config.provider}" cannot apply a member persona`)
   }
-  if (!scopedComposition && !provider.capabilities.toolFilter) {
+  if (!scopedComposition && !capabilities.toolFilter) {
     throw new Error(`agent-teams: provider "${config.provider}" cannot restrict captain-only tools for members`)
   }
   const label = `${MEMBER_LABEL_PREFIX}${team.id}:${member.name}`
@@ -1028,10 +1029,6 @@ export async function spawnMember(
     persona: memberPersona(team, member, stateDir, config.executionPrompt), toolFilter: requestedFilter,
     relaxableDeny: (relaxableDeny ?? memberSpawnRelaxableDeny(undefined)).filter(name => requestedFilter.deny.includes(name)),
   } : undefined
-  const runtime = ctx.subagents as typeof ctx.subagents & {
-    startActivation?: (spec: unknown) => Promise<{ childId: SessionId }>
-    startContinuable: (spec: unknown) => Promise<{ childId: SessionId }>
-  }
   const start = await selections.withPending(captain.id, label, llmSelection, () => (
     startMemberWithLenientFilter(toolFilter => {
       acceptedFilter = toolFilter
@@ -1053,9 +1050,7 @@ export async function spawnMember(
         },
         signal,
       }
-      return typeof runtime.startActivation === 'function'
-        ? runtime.startActivation({ ...spec, delivery: 'parent' })
-        : runtime.startContinuable(spec)
+      return startMember(ctx.subagents, spec)
     }, requestedFilter, relaxableDeny)
   ), scopedMember)
   member.id = start.childId
@@ -1165,34 +1160,8 @@ export function installMemberDelegationGuard(ctx: Context, stateDir: string, max
       depth++
     }
   }
-  ctx.effect(() => {
-    const runtime = ctx.subagents as typeof ctx.subagents & {
-      startActivation?: (spec: { request: { parent: Agent } }) => Promise<unknown>
-    }
-    const start = runtime.start
-    const continuable = runtime.startContinuable
-    const activation = (runtime as typeof runtime & { startActivation?: (spec: { request: { parent: Agent } }) => Promise<unknown> }).startActivation
-    const startDescriptor = Object.getOwnPropertyDescriptor(runtime, 'start')
-    const continuableDescriptor = Object.getOwnPropertyDescriptor(runtime, 'startContinuable')
-    const activationDescriptor = Object.getOwnPropertyDescriptor(runtime, 'startActivation')
-    const guardedStart: typeof start = async (name, request) => { check(request.parent); return start.call(runtime, name, request) }
-    const guardedContinuable: typeof continuable = async spec => { check(spec.request.parent); return continuable.call(runtime, spec) }
-    const guardedActivation = activation === undefined ? undefined : async (spec: { request: { parent: Agent } }) => {
-      check(spec.request.parent)
-      return activation.call(runtime, spec)
-    }
-    if (typeof start === 'function') runtime.start = guardedStart
-    if (typeof continuable === 'function') runtime.startContinuable = guardedContinuable
-    if (guardedActivation !== undefined) (runtime as typeof runtime & { startActivation?: typeof guardedActivation }).startActivation = guardedActivation
-    return () => {
-      active = false
-      for (const [key, fn, descriptor] of [['start', guardedStart, startDescriptor], ['startContinuable', guardedContinuable, continuableDescriptor], ['startActivation', guardedActivation, activationDescriptor]] as const) {
-        if (Object.getOwnPropertyDescriptor(runtime, key)?.value !== fn) continue
-        if (descriptor === undefined) Reflect.deleteProperty(runtime, key)
-        else Object.defineProperty(runtime, key, descriptor)
-      }
-    }
-  }, 'agent-teams: member delegation budget')
+  ctx.effect(() => () => { active = false }, 'agent-teams: delegation guard lifetime')
+  guardSubagentCreation(ctx, check)
 }
 
 /**

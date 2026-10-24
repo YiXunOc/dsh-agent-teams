@@ -36,7 +36,9 @@
 
 ## 版本更新
 
-[v0.1.24-rc.1](./release-notes/v0.1.24-rc.1.md) 修复团队标识、成员模型路由、质量与修复门禁及 fork 冷恢复，并新增由工作区所有者配置的成员工具策略。本地集成候选包尚未发布到 npm；推荐宿主仍为 Harness `0.2.0-rc.2`（宿主的 `next` 渠道）。精确支持范围见 [compatibility.json](./compatibility.json)。
+**仅本地候选——未发布，也未完成 Windows 验收。** 0.1.27-rc.1 语义合并保留 dev-portable 派发修复；Harness RC3 的固定源码提交为 `4d11df254394c58697b1402598a7f3a7f38d8983`，仅作为源码候选。见 [RC3 验证边界](./docs/dsh-0.2.1-rc.3-source-compatibility.md)。
+
+[v0.1.27-rc.1](./release-notes/v0.1.26.md) 更新团队工作台，增加完成进度与收件箱卡片，保留独立的已认领状态，并修复工具可选参数与宿主会话格式检测。本地候选未发布到 npm；上游 v0.1.26 正式版使用 npm `latest` 渠道，推荐宿主仍为 Harness `0.2.1-rc.2`。精确范围见 [compatibility.json](./compatibility.json)，验收边界见[维护指南](./docs/maintenance-workflow.md)。
 
 ## 为什么需要 AgentTeams？
 
@@ -54,26 +56,26 @@
 
 ## 安装与版本选择
 
-**`0.1.24-rc.1` 是未发布至 npm 的本地候选包；正式推荐仍为 upstream v0.1.23 与 Harness `0.2.0-rc.2`。**
+**推荐组合：DeepSeek Harness `0.2.1-rc.2` + AgentTeams `0.1.27-rc.1`。宿主仍为 RC 版本。**
 
 | 使用场景 | DeepSeek Harness | AgentTeams 插件 |
 | --- | --- | --- |
-| **推荐版本** | **`0.2.0-rc.2`** | **`0.1.24-rc.1`** |
-| 上一推荐 RC | `0.1.7-rc.2` | `0.1.24-rc.1` |
-| 保留旧 RC | `0.1.5-rc.1`, `0.1.5-rc.2`, `0.1.5-rc.3` | `0.1.24-rc.1` |
-| 保留旧 RC | `0.1.2-rc.1` | `0.1.24-rc.1` |
-| 开发者测试 Alpha | `0.1.2-alpha.5` | `0.1.24-rc.1` |
-| 保留旧 Alpha | `0.1.2-alpha.2` | `0.1.24-rc.1` |
+| **推荐版本** | **`0.2.1-rc.2`** | **`0.1.27-rc.1`** |
+| 上一推荐 RC | `0.2.1-rc.1`, `0.2.0-rc.2`, `0.1.7-rc.2` | `0.1.27-rc.1` |
+| 保留旧 RC | `0.1.5-rc.1`, `0.1.5-rc.2`, `0.1.5-rc.3` | `0.1.27-rc.1` |
+| 保留旧 RC | `0.1.2-rc.1` | `0.1.27-rc.1` |
+| 开发者测试 Alpha | `0.1.2-alpha.5` | `0.1.27-rc.1` |
+| 保留旧 Alpha | `0.1.2-alpha.2` | `0.1.27-rc.1` |
 
 ### 桌面端
 
 在应用侧栏打开「插件 → 添加插件」，输入 npm 包名和版本：
 
 ```text
-@nanmicoder/dsh-agent-teams@0.1.24-rc.1
+@nanmicoder/dsh-agent-teams
 ```
 
-安装完成后点击「立即启用」；宿主提示需要重启时，重启桌面应用。候选包请使用经过验证的本地 TGZ，不要将上面的 npm 规格视为已发布。从 Git 安装时，请选用包含下方所述已验证构建产物的提交。
+此候选未发布到 npm；仅能在另行授权的隔离 Profile 使用验证过的本地 TGZ；需要锁定版本时可追加 `@0.1.27-rc.1`。安装完成后点击「立即启用」；宿主提示需要重启时，重启桌面应用。发布版请使用上面的包名，npm 或 GitHub 网页链接与 npm 包名不是同一种安装来源。从 Git 安装时，请选用包含下方所述已验证构建产物的提交。
 
 桌面端自带 Harness 内核与包管理器，升级全局 CLI 不会升级桌面端；普通独立 CLI 不能管理桌面 profile，桌面端自带的 CLI carrier 在此版本可以管理。当前精确目标是已发布的 `0.2.1-rc.2`，仍属于 RC；此前源码预测的 `0.2.0` 已退出支持声明。详见[迁移验收记录](./docs/harness-0.2.1-rc.2/README.md)。
 
@@ -88,13 +90,13 @@ dsh --version
 
 ### CLI / Web：2. 安装 AgentTeams 插件
 
-从 npm 安装或升级插件（不带版本号时使用 npm `latest`，当前为正式版 `0.1.25`）：
+本地候选示例（不可从 npm 获取，仅使用验证过的 TGZ）：
 
 ```sh
-dsh plugin --profile web add --save-exact @nanmicoder/dsh-agent-teams@0.1.24-rc.1
+dsh plugin --profile web add --save-exact @nanmicoder/dsh-agent-teams
 ```
 
-CLI 管理的安装可将 `web` 换成实际使用的 CLI profile；请将未发布的 npm 规格替换为本地 TGZ。**安装后，停止并重新启动该 profile 的 Harness 进程，再刷新浏览器。** 安装插件不会自动升级宿主；Harness 的 `latest` 与插件的 `latest` 是两个独立渠道。
+CLI 管理的安装可将 `web` 换成实际使用的 CLI profile。**安装后，停止并重新启动该 profile 的 Harness 进程，再刷新浏览器。** 安装插件不会自动升级宿主；Harness 的 `latest` 与插件的 `latest` 是两个独立渠道。
 
 从 Git 安装时，使用固定到包含已验证 `lib/` 构建产物的提交的 Git 包规格，不要填 npm 网页链接。仓库随代码分发服务端、客户端和类型产物，安装时不需要执行 `prepare` 或批准构建脚本。源码维护者每次修改源码后，都需运行 `pnpm build` 并更新已提交的产物。已经发布的 npm 产物保持不变。
 
