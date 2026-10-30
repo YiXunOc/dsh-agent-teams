@@ -175,6 +175,7 @@ export declare const zh: {
     'plan.approving': string;
     'plan.approveTitle': string;
     'plan.approveHint': string;
+    'plan.emptyHint': string;
     'plan.approveConfirmTitle': string;
     'plan.approveWarning': string;
     'plan.approveConfirm': string;
@@ -397,6 +398,7 @@ export declare const en: {
     'plan.approving': string;
     'plan.approveTitle': string;
     'plan.approveHint': string;
+    'plan.emptyHint': string;
     'plan.approveConfirmTitle': string;
     'plan.approveWarning': string;
     'plan.approveConfirm': string;
