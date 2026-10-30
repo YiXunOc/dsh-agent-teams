@@ -800,7 +800,9 @@ export function StagingPlanEditor({ team, modelDirectory, onContinuePlanning, on
               ? t('plan.feedbackHint')
               : hasPendingEdits
                 ? t('plan.pendingEdits')
-                : t('plan.approveHint', { members: team.members.length, tasks: team.tasks.length })}</small>
+                : !runnable
+                  ? t('plan.emptyHint')
+                  : t('plan.approveHint', { members: team.members.length, tasks: team.tasks.length })}</small>
         </span>
         <Feedback value={feedback} />
         {discardArmed ? (

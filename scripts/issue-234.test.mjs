@@ -51,6 +51,17 @@ const PLACEHOLDER_MEMBER_SHELL = {
   members: [{ name: '', role: '', provider: '', model: '', reasoning_effort: '' }],
   tasks: [],
 }
+
+await test('an empty staged plan feedback gives the captain a recovery path to add members and tasks', async () => {
+  const source = await readFile(new URL('../src/tools.ts', import.meta.url), 'utf8')
+  const start = source.indexOf('export function stagedPlanFeedbackContext')
+  const end = source.indexOf('\n}', start)
+  assert.ok(start >= 0 && end > start, 'staged plan feedback helper exists')
+  const feedback = source.slice(start, end)
+  assert.match(feedback, /If the draft has no members or no tasks/i)
+  assert.match(feedback, /agent_teams_add_member/)
+  assert.match(feedback, /agent_teams_create_task/)
+})
 const REAL_PLAN = {
   members: [{ name: 'scout', role: 'analyst' }],
   tasks: [{ id: 't1', subject: 'survey the roster', assignee: 'scout' }],

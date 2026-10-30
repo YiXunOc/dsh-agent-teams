@@ -652,13 +652,16 @@ try {
   const continuedPlan = await agentTeamsRuntime.continueStagedPlanning(captain, 'dynamic-demo')
   const waitingPlan = await readTeam(stateRoot, 'dynamic-demo')
   const feedbackControlText = captain.followups.at(-1)?.content?.map(block => block.text ?? '').join('\n') ?? ''
-  check('return-to-chat cancels the planning turn and asks one question without recreating the team',
+  check('return-to-chat cancels planning and keeps the same draft recoverable',
     continuedPlan.alreadyWaiting === false
       && waitingPlan?.planReviewState === 'awaiting_feedback'
       && (captain.cancelCount ?? 0) === captainCancelsBeforeContinue + 1
       && captain.followups.length === captainFollowupsBeforeContinue + 1
-      && /Ask the user one concise, concrete question/.test(feedbackControlText)
-      && /Do not create a replacement team/.test(feedbackControlText))
+      && /If the draft has no members or no tasks/.test(feedbackControlText)
+      && /agent_teams_add_member/.test(feedbackControlText)
+      && /agent_teams_create_task/.test(feedbackControlText)
+      && /Do not create a replacement team/.test(feedbackControlText)
+      && /Do not approve it yourself/.test(feedbackControlText))
   const repeatedContinue = await agentTeamsRuntime.continueStagedPlanning(captain, 'dynamic-demo')
   check('return-to-chat is idempotent while feedback is already pending',
     repeatedContinue.alreadyWaiting === true
