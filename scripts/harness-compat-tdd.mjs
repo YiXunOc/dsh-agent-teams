@@ -50,7 +50,10 @@ function child({ workspace = process.cwd(), effort, inherited = false } = {}) {
   } }
   const agent = {
     id: 'member-id', status: 'idle', whenIdle: async () => {},
+    cancel(reason, options) { this.cancelled = { reason, options } },
+    followup(message) { this.followupMessage = message },
     options: { provider: 'primary', model: 'model', reasoningEffort: effort },
+    model: { selection: undefined, select(route) { this.selection = route }, current() { return this.selection } },
     session: { header: { cwd: workspace, parentSession: 'captain' }, ownEvents: () => inherited ? [] : [descriptor] },
   }
   agent.ctx = scope() // Harness 0.1.5 no longer exposes Context.agent.
@@ -65,6 +68,7 @@ async function selection(agent) {
 }
 
 async function requestSelection(agent) {
+  if (agent.model?.current() !== undefined) return agent.model.current()
   let config = { provider: 'inherited', model: 'parent-model', reasoningEffort: 'low' }
   for (const request of agent.ctx.listeners.get('agent/request') ?? []) {
     const previous = config
@@ -76,6 +80,7 @@ async function requestSelection(agent) {
 await test('native SubagentRuntime keeps its receiver through FIFO delivery and retirement guard', async t => {
   const host = new Context()
   host.provide('workingDirectory', {})
+  host.provide('sessionProjections', { register: async () => {} })
   const fiber = host.plugin(SubagentRuntime)
   t.after(() => fiber.dispose())
   await fiber.await()
@@ -183,6 +188,8 @@ await test('synchronous modern setup selects the first request, deduplicates eve
   const ctx = scope({ subagents: modernRuntime() })
   const bridge = installMemberSelectionRuntime(ctx, '.agent-teams')
   const agent = child()
+  // The modern Agent owns model selection; it no longer needs agent/request.
+  const selected = () => agent.model.current()
   agent.session.ownEvents = () => [{ type: 'subagent/descriptor', data: {
     version: 3, mode: 'continuable', provider: 'spawn', label: 'agent-teams:team:worker',
     agentProvider: 'primary', agentModel: 'model', persona: 'Legacy member', toolFilter: { deny: ['agent_teams_create'] },
@@ -191,14 +198,14 @@ await test('synchronous modern setup selects the first request, deduplicates eve
     provider: 'selected', model: 'selected-model', reasoningEffort: 'high',
   }, async () => {
     ctx.emit('agent/session-start', { agent, source: 'startup' })
-    assert.equal(agent.ctx.listeners.get('agent/request').size, 1)
+    assert.deepEqual(selected(), { provider: 'selected', model: 'selected-model', reasoningEffort: 'high' })
     ctx.emit('agent/session-start', { agent, source: 'compact' })
-    assert.equal(agent.ctx.listeners.get('agent/request').size, 1)
-    assert.deepEqual(await selection(agent), { provider: 'selected', model: 'selected-model', reasoningEffort: 'high' })
+    assert.deepEqual(selected(), { provider: 'selected', model: 'selected-model', reasoningEffort: 'high' })
+    assert.deepEqual(await selection(agent), selected())
   })
   ctx.dispose()
-  assert.equal(agent.ctx.listeners.get('agent/request').size, 0)
-  assert.equal(agent.ctx.listeners.get('agent/error').size, 0)
+  assert.equal(agent.ctx.listeners.get('agent/request')?.size ?? 0, 0)
+  assert.equal(agent.ctx.listeners.get('agent/error')?.size ?? 0, 0)
   agent.ctx.dispose()
 })
 
@@ -426,9 +433,12 @@ for (const fallbackActive of [false, true]) {
       assert.equal(delegated, 1)
     } else {
       const handler = [...agent.ctx.listeners.get('agent/request-error')][0]
-      assert.deepEqual(await handler({ agent, signal, failure: { code: 'AUTH' } }, async () => undefined), { kind: 'retry' })
-      // Harness retries inside the SAME step, without assembling the prompt
-      // again. The accepted fallback must replace the captured request route.
+      assert.equal(await handler({ agent, signal, failure: { code: 'AUTH' } }, async () => undefined), undefined)
+      assert.deepEqual(agent.model.current(), { provider: 'backup', model: 'backup-model' })
+      assert.equal(agent.cancelled?.reason.kind, 'hook')
+      assert.equal(agent.cancelled?.options.keepInbox, true)
+      assert.ok(agent.followupMessage)
+      // Alpha.3 ends the failed step; the next turn uses the selected fallback.
       assert.deepEqual(await requestSelection(agent), { provider: 'backup', model: 'backup-model' })
     }
   })

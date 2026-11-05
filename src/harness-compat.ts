@@ -1,6 +1,8 @@
 /**
- * The audited Harness 0.1.2 / 0.1.5 / 0.1.7 subagent boundary. Keep version-specific shapes
- * here: API presence alone is not a promise of support for future versions.
+ * The audited Harness 0.1.2 / 0.1.5 / 0.1.7 / 0.2.2-alpha.3 subagent boundary.
+ * Keep version-specific shapes here: API presence alone is not a promise of
+ * support for future versions. Alpha.3 exposes host-authored delivery only on
+ * its private manager, and no longer exports targeted child drain.
  *
  * Alpha.2 owns followup/registerContinuableSetup; Alpha.5 and rc.1 own a
  * host-only FIFO queue; 0.1.5 uses a queue/steer deliverer. Both emit
@@ -36,9 +38,13 @@ type Queue = (parent: Agent, childId: SessionId, content: ContentBlock[], source
 type Deliver = (parent: Agent, childId: SessionId, content: ContentBlock[], source: MessageSource, signal: AbortSignal, delivery: 'queue' | 'steer') => Promise<MessageId>
 type Send = (sender: Agent, targetId: SessionId, content: ContentBlock[], options: { signal: AbortSignal }) => Promise<MessageId>
 interface RuntimeBoundary {
+  /** Alpha.3 Host-only manager (not exported on SubagentRuntime). */
+  manager?: { deliverPrompt: (childId: SessionId, content: ContentBlock[], options: { delivery: 'queue' | 'steer'; source: MessageSource; signal: AbortSignal }) => Promise<MessageId> }
   followup?: Followup
   registerContinuableSetup?: (setup: LegacySetup) => () => void
   sendMessage?: Send
+  /** Transitional test/older-host direct seam; exact alpha.3 uses manager. */
+  deliverPrompt?: (childId: SessionId, content: ContentBlock[], options: { delivery: 'queue' | 'steer'; source: MessageSource; signal: AbortSignal }) => Promise<MessageId>
   [hostPromptQueue]?: Queue
   [hostPromptDeliver]?: Deliver
 }
@@ -59,7 +65,7 @@ export interface MemberStartSpec {
 interface CreationBoundary {
   start?: (name: string, request: MemberStartSpec['request']) => Promise<unknown>
   startContinuable?: (spec: MemberStartSpec) => Promise<{ childId: SessionId }>
-  startActivation?: (spec: MemberStartSpec & { delivery: 'parent' }) => Promise<{
+  startActivation?: (spec: Omit<MemberStartSpec, 'request'> & MemberStartSpec['request'] & { delivery: 'parent' }) => Promise<{
     childId: SessionId
     result: Promise<unknown>
   }>
@@ -70,9 +76,13 @@ export function usesManagedActivations(runtime: Context['subagents']): boolean {
 
 export async function startMember(runtime: Context['subagents'], spec: MemberStartSpec): Promise<{ childId: SessionId }> {
   const host = runtime as unknown as CreationBoundary
-  if (typeof host.startActivation === 'function') {
+  const managed = typeof host.startActivation === 'function'
+  if (managed) {
     const { persona: _persona, toolFilter: _filter, ...request } = spec.request
-    const activation = await host.startActivation.call(runtime, { ...spec, request, delivery: 'parent' })
+    const activationSpec = 'manager' in boundary(runtime) || typeof boundary(runtime).deliverPrompt === 'function'
+      ? { provider: spec.provider, label: spec.label, signal: spec.signal, ...request, delivery: 'parent' as const }
+      : { ...spec, request, delivery: 'parent' as const }
+    const activation = await host.startActivation!.call(runtime, activationSpec as Parameters<NonNullable<CreationBoundary['startActivation']>>[0])
     // Preserve native settlement as the missing-report/error fallback on both
     // fresh and resumed activations. mailbox.ts deduplicates successful reports.
     if (activation.result !== undefined) void activation.result.catch(() => undefined)
@@ -92,7 +102,9 @@ export function guardSubagentCreation(ctx: Context, check: (parent: Agent) => vo
       if (typeof original !== 'function') continue
       const descriptor = Object.getOwnPropertyDescriptor(runtime, key)
       const guarded = async (...args: unknown[]): Promise<unknown> => {
-        const request = key === 'start' ? args[1] : (args[0] as MemberStartSpec).request
+        const request = key === 'start' ? args[1] : key === 'startContinuable'
+          || (key === 'startActivation' && !('manager' in boundary(ctx.subagents)) && typeof boundary(ctx.subagents).deliverPrompt !== 'function')
+          ? (args[0] as MemberStartSpec).request : args[0]
         check((request as MemberStartSpec['request']).parent)
         return Reflect.apply(original, ctx.subagents, args)
       }
@@ -237,7 +249,8 @@ export function installContinuableMemberSetup(ctx: Context, setup: Setup): void 
     })
     return
   }
-  if ((typeof runtime[hostPromptQueue] !== 'function' && typeof runtime[hostPromptDeliver] !== 'function') || typeof runtime.sendMessage !== 'function') {
+  if (typeof runtime.manager?.deliverPrompt !== 'function' && typeof runtime.deliverPrompt !== 'function'
+    && ((typeof runtime[hostPromptQueue] !== 'function' && typeof runtime[hostPromptDeliver] !== 'function') || typeof runtime.sendMessage !== 'function')) {
     return unsupported('missing continuable setup and modern host queue')
   }
   const installed = new WeakSet<Agent>()
@@ -304,6 +317,8 @@ export async function queueMemberPrompt(
   if (typeof host.followup === 'function') {
     return host.followup.call(runtime, parent, childId, content, { source, signal })
   }
+  if (typeof host.manager?.deliverPrompt === 'function') return host.manager.deliverPrompt(childId, content, { source, signal, delivery: 'queue' })
+  if (typeof host.deliverPrompt === 'function') return host.deliverPrompt.call(runtime, childId, content, { source, signal, delivery: 'queue' })
   const deliver = host[hostPromptDeliver]
   if (typeof deliver === 'function') return deliver.call(runtime, parent, childId, content, source, signal, 'queue')
   const queue = host[hostPromptQueue]
@@ -318,6 +333,8 @@ export async function steerMemberPrompt(
 ): Promise<MessageId> {
   const host = boundary(runtime)
   const source = agentTeamsSource({ kind: 'agent-teams' }, observedSessionFormatVersion(live ?? parent))
+  if (typeof host.manager?.deliverPrompt === 'function') return host.manager.deliverPrompt(childId, content, { source, signal, delivery: 'steer' })
+  if (typeof host.deliverPrompt === 'function') return host.deliverPrompt.call(runtime, childId, content, { source, signal, delivery: 'steer' })
   const deliver = host[hostPromptDeliver]
   if (typeof deliver === 'function') return deliver.call(runtime, parent, childId, content, source, signal, 'steer')
   if (typeof host.sendMessage === 'function') return host.sendMessage.call(runtime, parent, childId, content, { signal })
@@ -334,26 +351,32 @@ export async function steerMemberPrompt(
 
 /** Guard all resumable delivery paths, preserving the native service receiver. */
 export function guardSubagentDelivery(
-  ctx: Context, isRetired: (sender: Agent, targetId: SessionId) => Promise<boolean>,
+  ctx: Context, isRetired: (sender: Agent | undefined, targetId: SessionId) => Promise<boolean>,
 ): void {
   const runtime = ctx.subagents
   const host = boundary(runtime)
   const legacy = host.followup
   const queue = host[hostPromptQueue]
   const deliver = host[hostPromptDeliver]
+  const direct = host.deliverPrompt
+  const manager = host.manager
+  const managerDeliver = manager?.deliverPrompt
   const send = host.sendMessage
-  if (typeof legacy !== 'function' && ((typeof queue !== 'function' && typeof deliver !== 'function') || typeof send !== 'function')) {
+  if (typeof legacy !== 'function' && typeof direct !== 'function' && typeof managerDeliver !== 'function'
+    && ((typeof queue !== 'function' && typeof deliver !== 'function') || typeof send !== 'function')) {
     return unsupported('cannot install complete retired-member guard')
   }
   ctx.effect(() => {
+    const managerDescriptor = manager === undefined ? undefined : Object.getOwnPropertyDescriptor(manager, 'deliverPrompt')
     const descriptors = new Map<PropertyKey, PropertyDescriptor | undefined>([
       ['followup', Object.getOwnPropertyDescriptor(host, 'followup')],
       [hostPromptQueue, Object.getOwnPropertyDescriptor(host, hostPromptQueue)],
       [hostPromptDeliver, Object.getOwnPropertyDescriptor(host, hostPromptDeliver)],
+      ['deliverPrompt', Object.getOwnPropertyDescriptor(host, 'deliverPrompt')],
       ['sendMessage', Object.getOwnPropertyDescriptor(host, 'sendMessage')],
     ])
     let active = true
-    const check = async (sender: Agent, targetId: SessionId): Promise<void> => {
+    const check = async (sender: Agent | undefined, targetId: SessionId): Promise<void> => {
       if (active && await isRetired(sender, targetId)) {
         throw new SubagentError(`AgentTeams member "${targetId}" was retired and cannot be resumed`, 'NOT_RESUMABLE')
       }
@@ -374,9 +397,19 @@ export function guardSubagentDelivery(
       await check(parent, childId)
       return deliver!.call(runtime, parent, childId, content, source, signal, delivery)
     }
+    const guardedDirect: NonNullable<RuntimeBoundary['deliverPrompt']> = async (childId, content, options) => {
+      await check(undefined, childId)
+      return direct!.call(runtime, childId, content, options)
+    }
+    const guardedManager: NonNullable<RuntimeBoundary['deliverPrompt']> = async (childId, content, options) => {
+      await check(undefined, childId)
+      return managerDeliver!.call(manager, childId, content, options)
+    }
     if (typeof legacy === 'function') host.followup = guardedLegacy
     if (typeof queue === 'function') host[hostPromptQueue] = guardedQueue
     if (typeof deliver === 'function') host[hostPromptDeliver] = guardedDeliver
+    if (typeof direct === 'function') host.deliverPrompt = guardedDirect
+    if (typeof managerDeliver === 'function') manager!.deliverPrompt = guardedManager
     if (typeof send === 'function') host.sendMessage = guardedSend
     // Cordis wraps method reads in fresh Proxies. Compare the actual own
     // descriptor to restore only our contribution, including prototype methods.
@@ -391,6 +424,11 @@ export function guardSubagentDelivery(
       if (typeof legacy === 'function') restore('followup', guardedLegacy)
       if (typeof queue === 'function') restore(hostPromptQueue, guardedQueue)
       if (typeof deliver === 'function') restore(hostPromptDeliver, guardedDeliver)
+      if (typeof direct === 'function') restore('deliverPrompt', guardedDirect)
+      if (manager?.deliverPrompt === guardedManager) {
+        if (managerDescriptor === undefined) Reflect.deleteProperty(manager, 'deliverPrompt')
+        else Object.defineProperty(manager, 'deliverPrompt', managerDescriptor)
+      }
       if (typeof send === 'function') restore('sendMessage', guardedSend)
     }
   }, 'agent-teams: retired member guard')
@@ -497,13 +535,27 @@ export async function startMemberWithLenientFilter<T>(
   }
 }
 
-/** Targeted recursive cancellation renamed with the unified activation manager. */
+/** Close exactly the selected members and their resident descendants. */
 export async function drainMemberChildren(runtime: Context['subagents'], parent: Agent, ids: readonly SessionId[]): Promise<void> {
   const host = runtime as unknown as {
     drainChildren?: (parent: Agent, ids: readonly SessionId[]) => Promise<void>
     drainContinuableChildren?: (parent: Agent, ids: readonly SessionId[]) => Promise<void>
+    manager?: {
+      resident: Map<SessionId, { childId: SessionId; ancestors: readonly SessionId[]; root: Agent }>
+      dispose: (activation: { childId: SessionId; ancestors: readonly SessionId[]; root: Agent }) => Promise<void>
+    }
   }
   const drain = host.drainChildren ?? host.drainContinuableChildren
-  if (typeof drain !== 'function') return unsupported('missing targeted child drain')
-  await drain.call(runtime, parent, ids)
+  if (typeof drain === 'function') return drain.call(runtime, parent, ids)
+  const manager = host.manager
+  if (manager === undefined || !(manager.resident instanceof Map) || typeof manager.dispose !== 'function') {
+    return unsupported('missing targeted child drain')
+  }
+  const selected = new Set(ids)
+  const activations = [...manager.resident.values()].filter(item => item.root === parent
+    && (selected.has(item.childId) || item.ancestors.some(id => selected.has(id))))
+  // Close descendants before ancestors. Host disposal clears the claimed and
+  // queued inbox and awaits handle teardown; interrupt alone does neither.
+  activations.sort((a, b) => b.ancestors.length - a.ancestors.length)
+  for (const activation of activations) await manager.dispose(activation)
 }

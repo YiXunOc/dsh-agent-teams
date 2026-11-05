@@ -147,7 +147,7 @@ export function apply(ctx) {
     const start = (parent, label) => {
       const spec = { provider: 'spawn', label, request: { parent, prompt: [{ type: 'text', text: label }], maxDepth: 3, agentOptions: { provider: 'runtime-lab', model: 'fixture-model' } }, signal: new AbortController().signal };
       return typeof ctx.subagents.startActivation === 'function'
-        ? ctx.subagents.startActivation({ ...spec, delivery: 'caller' })
+        ? ctx.subagents.startActivation({ provider: spec.provider, label: spec.label, ...spec.request, signal: spec.signal, delivery: 'caller' })
         : ctx.subagents.startContinuable(spec);
     };
     const grandchild = await start(liveWorker, 'historical-nested-branch');
@@ -166,14 +166,18 @@ export function apply(ctx) {
     assert.equal(siblingAgent.status, 'running', 'unrelated sibling must survive selected teardown');
     const content = [{ type: 'text', text: 'MUST_NOT_RESUME_ARCHIVED_MEMBER' }], signal = new AbortController().signal;
     const runtime = ctx.subagents;
-    await assert.rejects(() => typeof runtime.followup === 'function' ? runtime.followup(captain.agent, workerId, content, { source: { kind: 'user' }, signal })
+    const deliver = runtime.manager?.deliverPrompt?.bind(runtime.manager);
+    await assert.rejects(() => typeof deliver === 'function' ? deliver(workerId, content, { source: { kind: 'user' }, signal, delivery: 'queue' })
+      : typeof runtime.followup === 'function' ? runtime.followup(captain.agent, workerId, content, { source: { kind: 'user' }, signal })
       : typeof runtime[Symbol.for('dsh.subagent.deliverPrompt')] === 'function' ? runtime[Symbol.for('dsh.subagent.deliverPrompt')](captain.agent, workerId, content, { kind: 'user' }, signal, 'queue')
       : runtime[Symbol.for('dsh.subagent.queuePrompt')](captain.agent, workerId, content, { kind: 'user' }, signal), /retired/);
     assert.equal(requests.filter(r => r.sessionId !== captainId && r.sessionId !== sibling.childId).length, callsBefore);
     if (typeof ctx.subagents.drainChildren === 'function') {
       await ctx.subagents.drainChildren(captain.agent, [sibling.childId]);
-    } else {
+    } else if (typeof ctx.subagents.drainContinuableChildren === 'function') {
       await ctx.subagents.drainContinuableChildren(captain.agent, [sibling.childId]);
+    } else {
+      await sibling.dispose();
     }
     await captain.agent.whenIdle();
     record({ event: 'stability-archive-passed', pendingMessagesCleared: 32, descendantsStopped: true, siblingPreserved: true, retiredResumeRejected: true });

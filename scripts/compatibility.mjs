@@ -72,7 +72,7 @@ export function validatePackageCompatibility(pkg, input = policy, workspace = wo
     }
   }
   const baseline = pkg.devDependencies?.['@deepseek-ai/dsh']
-  if (!versions.includes(baseline)) throw new Error('Development host must be an exact supported target')
+  if (!declaredVersions.includes(baseline)) throw new Error('Development host must be an exact supported target or pinned source candidate')
   for (const [name, version] of Object.entries(pkg.devDependencies ?? {})) {
     if (name === '@deepseek-ai/dsh' || name.startsWith('@deepseek-ai/dsh-')) {
       if (version !== baseline) throw new Error(`${name} must match the exact development host ${baseline}`)

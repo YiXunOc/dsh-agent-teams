@@ -80,6 +80,12 @@
       "repository": "https://github.com/deepseek-ai/deepseek-harness",
       "commit": "96f8c83f1ccbe74ef3bb7a83098ac3389e3b67f2",
       "evidence": "docs/dsh-0.2.2-alpha.2-source-compatibility.md"
+    },
+    {
+      "version": "0.2.2-alpha.3",
+      "repository": "https://github.com/deepseek-ai/deepseek-harness",
+      "commit": "ae40ccc5b04e1e0da80e3b1112d368ab3c9f0b70",
+      "evidence": "docs/dsh-0.2.2-alpha.3-source-compatibility.md"
     }
   ]
 }

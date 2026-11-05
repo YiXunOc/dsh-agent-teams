@@ -548,13 +548,11 @@ async function stopTeamMemberActivations(
 ): Promise<void> {
   const memberIds = members.filter(member => member.id !== '').map(member => member.id as SessionId)
   if (memberIds.length === 0) return
-  // Every supported exact host has targeted recursive drain. Unlike interrupt,
-  // it closes admission and clears queued work before awaiting descendants.
   signal?.throwIfAborted()
-  const runtime = ctx.subagents as typeof ctx.subagents & { drainChildren?: (parent: Agent, ids: readonly SessionId[]) => Promise<void>; drainContinuableChildren?: (parent: Agent, ids: readonly SessionId[]) => Promise<void> }
-  if (typeof runtime.drainChildren === 'function') await runtime.drainChildren(captain, memberIds)
-  else if (typeof runtime.drainContinuableChildren === 'function') await runtime.drainContinuableChildren(captain, memberIds)
-  else throw new Error('agent-teams: targeted child drain is unavailable')
+  // alpha.3 has no public targeted drain. The compatibility seam closes only
+  // selected resident activations (including their descendants) and awaits
+  // actual teardown; interrupt() alone preserves queued work.
+  await drainMemberChildren(ctx.subagents, captain, memberIds)
 }
 
 export async function haltTeamWork(input: {

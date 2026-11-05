@@ -36,9 +36,9 @@
 
 ## 版本更新
 
-**仅本地 0.1.27-rc.2 候选——未发布，也未完成 Windows 验收。** DSH `0.2.2-alpha.2` 精确源码目标：`96f8c83f1ccbe74ef3bb7a83098ac3389e3b67f2`。隔离 Host/Client source-runner 十个场景通过；不等于 Windows Portable 激活通过。见 [Alpha2 证据](./docs/dsh-0.2.2-alpha.2-source-compatibility.md)。
+**仅本地 0.1.27-rc.3 候选——未发布，也未完成 Windows 验收。** DSH `0.2.2-alpha.3` 精确源码目标：`ae40ccc5b04e1e0da80e3b1112d368ab3c9f0b70`。见 [Alpha3 证据](./docs/dsh-0.2.2-alpha.3-source-compatibility.md)。
 
-[v0.1.27-rc.2](./release-notes/v0.1.27-rc.2.md) 更新团队工作台，增加完成进度与收件箱卡片，保留独立的已认领状态，并修复工具可选参数与宿主会话格式检测。本地候选未发布到 npm；上游 v0.1.26 正式版使用 npm `latest` 渠道，推荐宿主仍为 Harness `0.2.1-rc.2`。精确范围见 [compatibility.json](./compatibility.json)，验收边界见[维护指南](./docs/maintenance-workflow.md)。
+[v0.1.27-rc.3](./release-notes/v0.1.27-rc.3.md) 调整成员启动、宿主消息投递和停止语义以适配 alpha.3。本地候选未发布到 npm；上游 v0.1.26 正式版使用 npm `latest` 渠道，推荐宿主仍为 Harness `0.2.1-rc.2`。精确范围见 [compatibility.json](./compatibility.json)，验收边界见[维护指南](./docs/maintenance-workflow.md)。
 
 ## 为什么需要 AgentTeams？
 

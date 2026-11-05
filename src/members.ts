@@ -818,7 +818,9 @@ export function installMemberSelectionRuntime(
     // historical installModelSelection(ref) bridge is ignored by that host.
     const fixedModel = (child as Agent & { model?: { select(selection: ModelSelection): void } }).model
     if (fixedModel !== undefined) fixedModel.select(selectionRef.current)
-    const disposeSelection = fixedModel === undefined ? installModelSelection(childCtx, selectionRef) : () => undefined
+    const disposeSelection = fixedModel === undefined
+      ? (installModelSelection as unknown as (context: Context, ref: typeof selectionRef) => () => void)(childCtx, selectionRef)
+      : () => undefined
     const fallback = selection.fallback
     let switched = false
     const disposeFallback = childCtx.on('agent/request-error', async (payload, next) => {
@@ -1145,8 +1147,14 @@ export function interruptMember(ctx: Context, captain: Agent, childId: string): 
  */
 export function installRetiredMemberGuard(ctx: Context, stateDir: string): void {
   guardSubagentDelivery(ctx, async (parent, childId) => {
-    const retired = await readRetiredMemberIds(join(parent.session.header.cwd ?? process.cwd(), stateDir))
-    return retired.has(childId)
+    // deliverPrompt has no parent argument on alpha.3. Inspect every live
+    // workspace root; the host resolves cold creation ancestry separately.
+    const roots = parent === undefined ? ctx.agents.list() : [parent]
+    for (const agent of roots) {
+      const retired = await readRetiredMemberIds(join(agent.session.header.cwd ?? process.cwd(), stateDir))
+      if (retired.has(childId)) return true
+    }
+    return false
   })
 }
 

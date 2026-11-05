@@ -1499,6 +1499,11 @@ function fakeChildContext({ label, parentSessionId, cwd, agentProvider, agentMod
     listeners,
     context: {
       agent: {
+        model: {
+          selection: undefined,
+          select(value) { this.selection = value },
+          current() { return this.selection },
+        },
         session: {
           header: { parentSession: parentSessionId, cwd, seedLength: 0 },
           events: [descriptorEvent(label, agentProvider, agentModel)],
@@ -1513,6 +1518,8 @@ function fakeChildContext({ label, parentSessionId, cwd, agentProvider, agentMod
 }
 
 async function routedConfig(child) {
+  const selected = child.context.agent.model.current()
+  if (selected !== undefined) return selected
   const assemble = child.listeners.get('system-prompt/assemble')
   const request = child.listeners.get('agent/request')
   await assemble({}, {}, async () => ({ variables: {} }))

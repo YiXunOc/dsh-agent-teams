@@ -1,6 +1,8 @@
 /**
- * The audited Harness 0.1.2 / 0.1.5 / 0.1.7 subagent boundary. Keep version-specific shapes
- * here: API presence alone is not a promise of support for future versions.
+ * The audited Harness 0.1.2 / 0.1.5 / 0.1.7 / 0.2.2-alpha.3 subagent boundary.
+ * Keep version-specific shapes here: API presence alone is not a promise of
+ * support for future versions. Alpha.3 exposes host-authored delivery only on
+ * its private manager, and no longer exports targeted child drain.
  *
  * Alpha.2 owns followup/registerContinuableSetup; Alpha.5 and rc.1 own a
  * host-only FIFO queue; 0.1.5 uses a queue/steer deliverer. Both emit
@@ -123,7 +125,7 @@ export declare function queueMemberPrompt(runtime: Context['subagents'], parent:
 /** Coordination joins the nearest step, including waking an idle/cold child. */
 export declare function steerMemberPrompt(runtime: Context['subagents'], parent: Agent, childId: SessionId, content: ContentBlock[], signal: AbortSignal, live?: Agent): Promise<MessageId>;
 /** Guard all resumable delivery paths, preserving the native service receiver. */
-export declare function guardSubagentDelivery(ctx: Context, isRetired: (sender: Agent, targetId: SessionId) => Promise<boolean>): void;
+export declare function guardSubagentDelivery(ctx: Context, isRetired: (sender: Agent | undefined, targetId: SessionId) => Promise<boolean>): void;
 /**
  * Names the host's `tools.restrict()` would admit for this agent's layer
  * chain, or undefined when the host does not expose its registry view.
@@ -174,6 +176,6 @@ export declare function memberToolFilter(maxDepth: number | undefined, knownTool
  * @returns the started member.
  */
 export declare function startMemberWithLenientFilter<T>(start: (filter: MemberToolFilter) => Promise<T>, filter: MemberToolFilter, relaxableDeny?: readonly string[]): Promise<T>;
-/** Targeted recursive cancellation renamed with the unified activation manager. */
+/** Close exactly the selected members and their resident descendants. */
 export declare function drainMemberChildren(runtime: Context['subagents'], parent: Agent, ids: readonly SessionId[]): Promise<void>;
 export {};

@@ -36,9 +36,9 @@ Ask in natural language. The plugin provides the team protocol, 14 coordination 
 
 ## Releases
 
-**LOCAL-ONLY 0.1.27-rc.2 CANDIDATE — NOT PUBLISHED OR WINDOWS-ACCEPTED.** Exact DSH `0.2.2-alpha.2` source target: `96f8c83f1ccbe74ef3bb7a83098ac3389e3b67f2`. Ten isolated Host/Client source-runner scenarios passed; this does not establish Windows Portable activation. See [Alpha2 evidence](./docs/dsh-0.2.2-alpha.2-source-compatibility.md).
+**LOCAL-ONLY 0.1.27-rc.3 CANDIDATE — NOT PUBLISHED OR WINDOWS-ACCEPTED.** Exact DSH `0.2.2-alpha.3` source target: `ae40ccc5b04e1e0da80e3b1112d368ab3c9f0b70`. See [Alpha3 evidence](./docs/dsh-0.2.2-alpha.3-source-compatibility.md).
 
-[v0.1.27-rc.2](./release-notes/v0.1.27-rc.2.md) refreshes the team workspace with completion and inbox cards, preserves the distinct claimed state, and fixes optional tool inputs and live host session-format detection. This local-only candidate is not published to npm; upstream v0.1.26 uses npm `latest`; the recommended Harness host remains `0.2.1-rc.2`. See the exact [support matrix](./compatibility.json) and [verification scope](./docs/maintenance-workflow.md).
+[v0.1.27-rc.3](./release-notes/v0.1.27-rc.3.md) updates managed member activation, host-authored prompt delivery and stop semantics for alpha.3. This local-only candidate is not published to npm; upstream v0.1.26 uses npm `latest`; the recommended Harness host remains `0.2.1-rc.2`. See the exact [support matrix](./compatibility.json) and [verification scope](./docs/maintenance-workflow.md).
 
 ## Why AgentTeams?
 

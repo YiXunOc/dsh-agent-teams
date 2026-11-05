@@ -27,7 +27,8 @@ const script = fileURLToPath(new URL('./legacy-session-source-repair.mjs', impor
 function harnessImport(name) {
   const require = createRequire(import.meta.url)
   const sessionDir = dirname(require.resolve('@deepseek-ai/dsh-session/package.json'))
-  const nested = createRequire(join(sessionDir, 'package.json'))
+  const catalog = createRequire(join(sessionDir, 'package.json'))
+  const nested = createRequire(catalog.resolve('@deepseek-ai/dsh-session-format-catalog'))
   return import(pathToFileURL(nested.resolve(name)).href)
 }
 

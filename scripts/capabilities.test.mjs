@@ -45,6 +45,8 @@ async function mountCodeRuntime(host, workspace) {
   } catch (error) { for (const fiber of fibers.reverse()) await fiber.dispose(); throw error }
 }
 const { createScope } = await import(pathToFileURL(requireTools.resolve('@deepseek-ai/dsh-scope')).href)
+const NativeToolExecutor = await import(pathToFileURL(requireTools.resolve('@deepseek-ai/dsh-tool-executor-native')).href)
+const { PtcExecutor } = await import(pathToFileURL(requireTools.resolve('@deepseek-ai/dsh-tool-executor-ptc')).href)
 
 function assertCaptainProtocol(system) {
   for (const rule of [/the user's goal as description/, /attempt_id/, /never approve in that planning turn/i, /Never approve your own implementation/, /depend on a failed task/, /Resume only on a later explicit user request/]) assert.match(system, rule)
@@ -56,8 +58,10 @@ test('stable tool presentation uses real scoped registry and prompt assembly', a
   const host = new Context()
   const prompt = host.plugin(SystemPrompt, { includeHarnessIdentity: false })
   await prompt.await()
-  const tools = host.plugin(ToolRuntime, { mode: 'native' })
+  const tools = host.plugin(ToolRuntime)
   await tools.await()
+  const nativeExecutor = host.plugin(NativeToolExecutor)
+  await nativeExecutor.await()
   const worker = await mountCodeRuntime(host, workspace)
   const agents = []
   const scopes = []
@@ -98,7 +102,20 @@ test('stable tool presentation uses real scoped registry and prompt assembly', a
   await fiber.await()
   const assemble = agent => host.systemPrompt.assemble({ agent, scope: agent })
   const names = async agent => (await assemble(agent)).tools.map(tool => tool.name)
-  const execute = (agent, name, args = {}, signal = new AbortController().signal) => host.tools.execute({ name, arguments: args, callId: name + '-test', agent, signal })
+  const execute = async (agent, name, args = {}, signal = new AbortController().signal, parent) => {
+    const batch = await host.tools.execute({
+      calls: [{ id: name + '-test', name, arguments: JSON.stringify(args) }],
+      agent, signal, ...(parent === undefined ? {} : { parent }),
+    })
+    return batch.results[0].result
+  }
+  const selectPtc = async agent => {
+    const fiber = agent.ctx.plugin({ inject: ['tools', 'systemPrompt', 'ptcRuntime'], apply(ctx) {
+      ctx.tools.setExecutor(new PtcExecutor(ctx))
+    } })
+    await fiber.await()
+    return () => fiber.dispose()
+  }
   const captainNames = [...TEAM_TOOL_NAMES].sort()
   const header = async agent => { const assembled = await assemble(agent); return JSON.stringify({ system: renderPrompt(assembled), tools: assembled.tools }) }
   const initialHeader = await header(a)
@@ -142,7 +159,7 @@ test('stable tool presentation uses real scoped registry and prompt assembly', a
         assert.equal(host.tools.get('agent_teams_open', legacy), undefined)
         assertCaptainProtocol(renderPrompt(await assemble(legacy)))
         for (const name of ['agent_teams_create', 'agent_teams_delete']) {
-          const result = await host.tools.execute({ name, arguments: name === 'agent_teams_create' ? { name: 'Legacy', approval: 'required' } : {}, callId: name + '-legacy', agent: legacy, signal: new AbortController().signal })
+          const result = await execute(legacy, name, name === 'agent_teams_create' ? { name: 'Legacy', approval: 'required' } : {})
           assert.equal(result.isError, false, JSON.stringify(result))
         }
         assertCaptainProtocol(renderPrompt(await assemble(legacy)))
@@ -199,31 +216,33 @@ test('stable tool presentation uses real scoped registry and prompt assembly', a
       assert.deepEqual((await names(child)).sort(), [...MEMBER_TOOL_NAMES].sort())
     })
     await t.test('supported PTC presentation modes keep the operation SDK stable after status', async () => {
-      for (const mode of ['ptc', ...(!requireDsh('@deepseek-ai/dsh/package.json').version.startsWith('0.2.1') ? ['both'] : [])]) {
-        const restore = a.ctx.tools.presentAs(mode)
-        const assembly = await assemble(a)
+      const ptcAgent = createAgent(a.id)
+      for (const mode of ['ptc']) {
+        const restore = await selectPtc(ptcAgent)
+        const assembly = await assemble(ptcAgent)
         const sdk = assembly.sections.find(section => section.name === 'tools:sdk').text
         assert.doesNotMatch(sdk, /agent_teams_open/)
         for (const name of TEAM_TOOL_NAMES) assert.ok(sdk.includes(name), name)
-        const before = await header(a)
-        const result = await host.tools.execute({ name: 'run_code', arguments: { code: 'return await tools.agent_teams_status({});', description: 'Read current team state' }, callId: 'sdk-status-' + mode, agent: a, signal: new AbortController().signal })
+        const before = await header(ptcAgent)
+        const result = await execute(ptcAgent, 'run_code', { code: 'return await tools.agent_teams_status({});', description: 'Read current team state' })
         assert.equal(result.isError, false, JSON.stringify(result))
-        assert.equal(await header(a), before)
-        restore()
+        assert.equal(await header(ptcAgent), before)
+        await restore()
       }
     })
     await t.test('real run_code may discard status output without losing operating rules', async () => {
-      const restore = a.ctx.tools.presentAs('ptc')
+      const ptcAgent = createAgent(a.id)
+      const restore = await selectPtc(ptcAgent)
       try {
-        const before = await header(a)
-        const result = await host.tools.execute({ name: 'run_code', arguments: { code: 'await tools.agent_teams_status({}); return "STATUS_OUTPUT_DISCARDED";', description: 'Inspect current team without returning the result' }, callId: 'discard-status-output', agent: a, signal: new AbortController().signal })
+        const before = await header(ptcAgent)
+        const result = await execute(ptcAgent, 'run_code', { code: 'await tools.agent_teams_status({}); return "STATUS_OUTPUT_DISCARDED";', description: 'Inspect current team without returning the result' })
         assert.equal(result.isError, false, JSON.stringify(result))
         assert.match(JSON.stringify(result.content), /STATUS_OUTPUT_DISCARDED/)
         assert.doesNotMatch(JSON.stringify(result.content), /attempt_id|captain protocol/)
-        assert.ok(a.session.events.some(event => event.type === 'tool/ptc-dispatch' && event.data.name === 'agent_teams_status'))
-        assertCaptainProtocol(renderPrompt(await assemble(a)))
-        assert.equal(await header(a), before)
-      } finally { restore() }
+        assert.ok(ptcAgent.session.events.some(event => event.type === 'tool/ptc-dispatch' && event.data.name === 'agent_teams_status'))
+        assertCaptainProtocol(renderPrompt(await assemble(ptcAgent)))
+        assert.equal(await header(ptcAgent), before)
+      } finally { await restore() }
     })
     await t.test('HMR removes old masks and restores persisted participants in existing scopes', async () => {
       await fiber.dispose()
@@ -248,7 +267,7 @@ test('stable tool presentation uses real scoped registry and prompt assembly', a
       // This new Agent has no historical tool calls. Persisted work is
       // still directly addressable through the original business tools.
       assert.equal(cold.session.events.length, 0)
-      const result = await host.tools.execute({ name: 'agent_teams_status', arguments: {}, callId: 'cold-direct-status', agent: cold, signal: new AbortController().signal })
+      const result = await execute(cold, 'agent_teams_status')
       assert.equal(result.isError, false, JSON.stringify(result))
       assert.match(JSON.stringify(result.content), /Saved/)
       assertCaptainProtocol(renderPrompt(await assemble(cold)))
@@ -262,7 +281,7 @@ test('stable tool presentation uses real scoped registry and prompt assembly', a
     await t.test('create, status and archive preserve the prefix in native and nested dispatch', async () => {
       for (const nested of [false, true]) {
         assert.equal(await header(a), initialHeader)
-        const exec = name => host.tools.execute({ name, arguments: name === 'agent_teams_create' ? { name: 'Saved', description: 'Preserve the requested goal', approval: 'required' } : {}, callId: name + '-test', agent: a, signal: new AbortController().signal, ...(nested ? { parent: {} } : {}) })
+        const exec = name => execute(a, name, name === 'agent_teams_create' ? { name: 'Saved', description: 'Preserve the requested goal', approval: 'required' } : {}, new AbortController().signal, nested ? {} : undefined)
         for (const name of ['agent_teams_create', 'agent_teams_status', 'agent_teams_delete']) {
           const result = await exec(name)
           assert.equal(result.isError, false, JSON.stringify(result))
@@ -292,7 +311,7 @@ test('stable tool presentation uses real scoped registry and prompt assembly', a
   } finally {
     await fiber.dispose()
     for (const scope of scopes.reverse()) await scope.dispose()
-    await business.dispose(); await tools.dispose(); await worker.dispose(); await prompt.dispose()
+    await business.dispose(); await nativeExecutor.dispose(); await tools.dispose(); await worker.dispose(); await prompt.dispose()
     await rm(workspace, { recursive: true, force: true })
   }
 })

@@ -10,7 +10,15 @@ const fixture = (version, tag) => ({
 })
 
 test('stable latest requires the recommended host and bounded compatibility', () => {
-  assert.deepEqual(releaseMetadata(fixture('0.1.16', 'latest')), {
+  const stable = { ...fixture('0.1.16', 'latest'), devDependencies: { ...fixture('0.1.16', 'latest').devDependencies } }
+  for (const [name] of Object.entries(stable.devDependencies)) {
+    if (name === '@deepseek-ai/dsh' || name.startsWith('@deepseek-ai/dsh-')) stable.devDependencies[name] = policy.recommendedHost
+  }
+  const stableWorkspace = { ...workspacePolicy, overrides: { ...workspacePolicy.overrides } }
+  for (const [name] of Object.entries(stableWorkspace.overrides)) {
+    if (name === '@deepseek-ai/dsh' || name.startsWith('@deepseek-ai/dsh-')) stableWorkspace.overrides[name] = policy.recommendedHost
+  }
+  assert.deepEqual(releaseMetadata({ ...stable, version: '0.1.16', publishConfig: { tag: 'latest' } }, policy, stableWorkspace), {
     value: '0.1.16', dist_tag: 'latest', prerelease: false,
   })
   const alphaOnly = fixture('0.1.16', 'latest')
