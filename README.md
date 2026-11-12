@@ -36,11 +36,11 @@ Ask in natural language. The plugin provides the team protocol, 14 coordination 
 
 ## Releases
 
-[Latest release](https://github.com/NanmiCoder/dsh-agent-teams/releases/latest) fixes installation on Harness `0.2.1-rc.4`, `0.2.1-rc.5` (npm `latest`) and later releases. The plugin now declares only a minimum host (`>=0.1.2-alpha.2`) instead of listing tested versions, so a new Harness release no longer blocks installation. Install from npm with the exact version shown below; Git installs use the default branch. The recommended Harness host remains `0.2.1-rc.2`. See the [tested matrix](./compatibility.json) and [release notes](./release-notes/v0.1.29-rc.1.md).
+[Latest release](https://github.com/NanmiCoder/dsh-agent-teams/releases/latest) fixes installation on Harness `0.2.1-rc.4`, `0.2.1-rc.5` (npm `latest`) and later releases. The plugin now declares only a minimum host (`>=0.1.2-alpha.2`) instead of listing tested versions, so a new Harness release no longer blocks installation. Install from npm with the exact version shown below; Git installs use the default branch. The recommended Harness host remains `0.2.1-rc.2`. See the [tested matrix](./compatibility.json) and [release notes](./release-notes/v0.1.30-rc.1.md).
 
-**LOCAL-ONLY 0.1.29-rc.1 CANDIDATE — NOT PUBLISHED OR WINDOWS-ACCEPTED.** Exact DSH `0.2.2-alpha.3` source target: `ae40ccc5b04e1e0da80e3b1112d368ab3c9f0b70`. See [Alpha3 evidence](./docs/dsh-0.2.2-alpha.3-source-compatibility.md).
+**LOCAL-ONLY 0.1.30-rc.1 CANDIDATE — NOT PUBLISHED OR WINDOWS-ACCEPTED.** Exact DSH `0.2.2-rc.2` source target: `f465522af5af79f40073c93dfbb21fc539ab2a57`. See [rc.2 evidence](./docs/dsh-0.2.2-rc.2-source-compatibility.md).
 
-[v0.1.29-rc.1](./release-notes/v0.1.29-rc.1.md) updates managed member activation, host-authored prompt delivery and stop semantics for alpha.3. This local-only candidate is not published to npm; upstream v0.1.29-rc.1 uses npm `latest`; the recommended Harness host remains `0.2.1-rc.2`. See the exact [support matrix](./compatibility.json) and [verification scope](./docs/maintenance-workflow.md).
+[v0.1.30-rc.1](./release-notes/v0.1.30-rc.1.md) updates managed member activation, host-authored prompt delivery and stop semantics for alpha.3. This local-only candidate is not published to npm; upstream v0.1.30-rc.1 uses npm `latest`; the recommended Harness host remains `0.2.1-rc.2`. See the exact [support matrix](./compatibility.json) and [verification scope](./docs/maintenance-workflow.md).
 
 ## Why AgentTeams?
 
@@ -59,20 +59,20 @@ The conversation card and activity panel use Harness's official locale service. 
 
 ## Install and choose versions
 
-**Recommended pair: DeepSeek Harness `0.2.1-rc.2` + AgentTeams `0.1.29-rc.1`. The host remains an RC.**
+**Recommended pair: DeepSeek Harness `0.2.1-rc.2` + AgentTeams `0.1.30-rc.1`. The host remains an RC.**
 
 | Use case | DeepSeek Harness | AgentTeams plugin |
 | --- | --- | --- |
-| **Recommended** | **`0.2.1-rc.2`** | **`0.1.29-rc.1`** |
-| Preview host | `0.2.1-rc.3` | `0.1.29-rc.1` |
-| Previous recommended RC | `0.2.1-rc.1`, `0.2.0-rc.2`, `0.1.7-rc.2` | `0.1.29-rc.1` |
-| Legacy RC | `0.1.5-rc.1`, `0.1.5-rc.2`, `0.1.5-rc.3` | `0.1.29-rc.1` |
-| Retaining an older RC | `0.1.2-rc.1` | `0.1.29-rc.1` |
-| Developer Alpha testing | `0.1.2-alpha.5` | `0.1.29-rc.1` |
-| Retaining an older Alpha | `0.1.2-alpha.2` | `0.1.29-rc.1` |
-| Newer hosts | `0.2.1-rc.4`, `0.2.1-rc.5` and later | `0.1.29-rc.1` |
+| **Recommended** | **`0.2.1-rc.2`** | **`0.1.30-rc.1`** |
+| Preview host | `0.2.1-rc.3` | `0.1.30-rc.1` |
+| Previous recommended RC | `0.2.1-rc.1`, `0.2.0-rc.2`, `0.1.7-rc.2` | `0.1.30-rc.1` |
+| Legacy RC | `0.1.5-rc.1`, `0.1.5-rc.2`, `0.1.5-rc.3` | `0.1.30-rc.1` |
+| Retaining an older RC | `0.1.2-rc.1` | `0.1.30-rc.1` |
+| Developer Alpha testing | `0.1.2-alpha.5` | `0.1.30-rc.1` |
+| Retaining an older Alpha | `0.1.2-alpha.2` | `0.1.30-rc.1` |
+| Newer hosts | `0.2.1-rc.4`, `0.2.1-rc.5` and later | `0.1.30-rc.1` |
 
-All rows except the last are the CI-tested matrix. Harness `0.2.1-rc.4` and later releases can install the plugin directly; `0.2.1-rc.5` passed the full runtime suite locally on macOS but is not yet in the CI matrix.
+CI verifies the exact hosts listed above the last row. The installer accepts other hosts at or above the minimum version.
 
 ### Desktop app
 
@@ -92,7 +92,7 @@ For the upstream published release, use the exact version linked in its release 
 
 Install it, then choose **Enable now**. If the host asks for a restart, restart the desktop app. Do not disable compatibility checks or the global release-age policy to install the plugin.
 
-**Local 0.1.29-rc.1 candidate:** includes unverified DSH `0.2.2-alpha.3` adaptation. Use only the separately verified candidate TGZ in an isolated Profile; the upstream installation instructions above do not install this candidate. Windows and DSH `0.2.2-rc.1` runtime acceptance remain pending.
+**Local 0.1.30-rc.1 candidate:** includes unverified DSH `0.2.2-rc.2` adaptation. Use only the separately verified candidate TGZ in an isolated Profile; the upstream installation instructions above do not install this candidate. Windows and DSH `0.2.2-rc.1` runtime acceptance remain pending.
 
 The desktop app supplies its own Harness core and package manager. Upgrading the global CLI does not upgrade that core, and an ordinary standalone CLI cannot manage its desktop profile. The CLI carrier installed by the desktop app can manage that profile in `0.2.1-rc.2`. Check the embedded core against the compatibility list. Harness `0.2.1-rc.2` is now the exact published target; its RC status is unchanged. The earlier source-only `0.2.0` prediction is no longer a support declaration. See the [release migration evidence](./docs/harness-0.2.1-rc.2/README.md).
 

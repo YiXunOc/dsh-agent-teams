@@ -5,8 +5,8 @@ import type { ISidebarRight } from '@deepseek-ai/dsh-client-ui-sidebar-right/cli
 import { ActivityPanel, TeamSection, historicCardTeam, type ActivityPanelProps } from './ActivityPanel.tsx'
 import { OPEN_PANEL_EVENT } from './AgentTeamsCard.tsx'
 import type { AgentTeamsCardData } from './agent-teams-card-definition.ts'
-import { currentSessionId } from './current-session.ts'
-import { getActivityMonitorTargetsSnapshot, getActivitySnapshotsSnapshot, startActivityPolling, subscribeActivityMonitorTargets, subscribeActivitySnapshots, updateActivitySnapshots } from './activity-monitor.ts'
+import { currentSessionId } from './session-navigation.ts'
+import { getActivityMonitorTargetsSnapshot, getActivitySnapshotsSnapshot, getPublishedActivityRows, startActivityPolling, subscribeActivityMonitorTargets, subscribeActivitySnapshots, updateActivitySnapshots } from './activity-monitor.ts'
 import { createTeamDiscovery, type WorkspaceActivityState } from './workspace-state.ts'
 import { LEAD_ART } from './artwork.ts'
 import css from './WorkspaceActivity.module.css'
@@ -33,14 +33,11 @@ export function ActivitySurface({ bridge, state, ...props }: ActivityPanelProps 
   return sidebar === undefined ? <ActivityPanel {...props} /> : <WorkspaceMonitor {...props} sidebar={sidebar} state={state} />
 }
 
-function WorkspaceMonitor({ sessionsList, mainSession, sidebar, state }: ActivityPanelProps & {
+function WorkspaceMonitor({ sessionsList, sidebar, state }: ActivityPanelProps & {
   sidebar: ISidebarRight
   state: WorkspaceActivityState
 }) {
-  const current = currentSessionId(
-    useSyncExternalStore(mainSession.subscribe, mainSession.getSnapshot),
-    useSyncExternalStore(sessionsList.subscribe, sessionsList.getSnapshot),
-  )
+  const current = currentSessionId(useSyncExternalStore(sessionsList.subscribe, sessionsList.getSnapshot))
   const targets = useSyncExternalStore(subscribeActivityMonitorTargets, getActivityMonitorTargetsSnapshot)
   const currentTargets = useMemo(() => targets.filter(target => target.sessionId === current), [targets, current])
   // One discovery tracker per visit, outside polling effects restarted by card registration.
@@ -50,11 +47,12 @@ function WorkspaceMonitor({ sessionsList, mainSession, sidebar, state }: Activit
     state.status(current, 'loading')
     const controller = startActivityPolling(currentTargets, {
       discoverySessionId: current,
+      getPublishedRows: getPublishedActivityRows,
       onStatus(status) {
         state.status(current, status)
       },
-      publishSnapshots(update) {
-        updateActivitySnapshots(update)
+      publishSnapshots(update, scope) {
+        updateActivitySnapshots(update, scope)
         if (update.teams === undefined) return
         const added = discover(update.teams.filter(team => team.captainSessionId === current))
         // Do not replace a file/terminal, or navigate a session whose surface is not bound.

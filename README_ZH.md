@@ -36,11 +36,11 @@
 
 ## 版本更新
 
-[最新发布](https://github.com/NanmiCoder/dsh-agent-teams/releases/latest) 修复在 Harness `0.2.1-rc.4`、`0.2.1-rc.5`（npm `latest`）及之后版本上无法安装的问题。插件不再逐个列出已测宿主，只声明最低宿主版本 `>=0.1.2-alpha.2`，Harness 发布新版本不会再挡住安装。npm 安装请写明下方的版本号，GitHub 安装使用默认分支。推荐宿主仍为 `0.2.1-rc.2`。详见[测试矩阵](./compatibility.json)和[发布说明](./release-notes/v0.1.29-rc.1.md)。
+[最新发布](https://github.com/NanmiCoder/dsh-agent-teams/releases/latest) 修复在 Harness `0.2.1-rc.4`、`0.2.1-rc.5`（npm `latest`）及之后版本上无法安装的问题。插件不再逐个列出已测宿主，只声明最低宿主版本 `>=0.1.2-alpha.2`，Harness 发布新版本不会再挡住安装。npm 安装请写明下方的版本号，GitHub 安装使用默认分支。推荐宿主仍为 `0.2.1-rc.2`。详见[测试矩阵](./compatibility.json)和[发布说明](./release-notes/v0.1.30-rc.1.md)。
 
-**仅本地 0.1.29-rc.1 候选——未发布，也未完成 Windows 验收。** DSH `0.2.2-alpha.3` 精确源码目标：`ae40ccc5b04e1e0da80e3b1112d368ab3c9f0b70`。见 [Alpha3 证据](./docs/dsh-0.2.2-alpha.3-source-compatibility.md)。
+**仅本地 0.1.30-rc.1 候选——未发布，也未完成 Windows 验收。** DSH `0.2.2-rc.2` 精确源码目标：`f465522af5af79f40073c93dfbb21fc539ab2a57`。见 [rc.2 证据](./docs/dsh-0.2.2-rc.2-source-compatibility.md)。
 
-[v0.1.29-rc.1](./release-notes/v0.1.29-rc.1.md) 调整成员启动、宿主消息投递和停止语义以适配 alpha.3。本地候选未发布到 npm；上游 v0.1.29-rc.1 正式版使用 npm `latest` 渠道，推荐宿主仍为 Harness `0.2.1-rc.2`。精确范围见 [compatibility.json](./compatibility.json)，验收边界见[维护指南](./docs/maintenance-workflow.md)。
+[v0.1.30-rc.1](./release-notes/v0.1.30-rc.1.md) 调整成员启动、宿主消息投递和停止语义以适配 alpha.3。本地候选未发布到 npm；上游 v0.1.30-rc.1 正式版使用 npm `latest` 渠道，推荐宿主仍为 Harness `0.2.1-rc.2`。精确范围见 [compatibility.json](./compatibility.json)，验收边界见[维护指南](./docs/maintenance-workflow.md)。
 
 ## 为什么需要 AgentTeams？
 
@@ -58,20 +58,20 @@
 
 ## 安装与版本选择
 
-**推荐组合：DeepSeek Harness `0.2.1-rc.2` + AgentTeams `0.1.29-rc.1`。宿主仍为 RC 版本。**
+**推荐组合：DeepSeek Harness `0.2.1-rc.2` + AgentTeams `0.1.30-rc.1`。宿主仍为 RC 版本。**
 
 | 使用场景 | DeepSeek Harness | AgentTeams 插件 |
 | --- | --- | --- |
-| **推荐版本** | **`0.2.1-rc.2`** | **`0.1.29-rc.1`** |
-| 预览宿主 | `0.2.1-rc.3` | `0.1.29-rc.1` |
-| 上一推荐 RC | `0.2.1-rc.1`, `0.2.0-rc.2`, `0.1.7-rc.2` | `0.1.29-rc.1` |
-| 保留旧 RC | `0.1.5-rc.1`, `0.1.5-rc.2`, `0.1.5-rc.3` | `0.1.29-rc.1` |
-| 保留旧 RC | `0.1.2-rc.1` | `0.1.29-rc.1` |
-| 开发者测试 Alpha | `0.1.2-alpha.5` | `0.1.29-rc.1` |
-| 保留旧 Alpha | `0.1.2-alpha.2` | `0.1.29-rc.1` |
-| 更新的宿主 | `0.2.1-rc.4`、`0.2.1-rc.5` 及之后版本 | `0.1.29-rc.1` |
+| **推荐版本** | **`0.2.1-rc.2`** | **`0.1.30-rc.1`** |
+| 预览宿主 | `0.2.1-rc.3` | `0.1.30-rc.1` |
+| 上一推荐 RC | `0.2.1-rc.1`, `0.2.0-rc.2`, `0.1.7-rc.2` | `0.1.30-rc.1` |
+| 保留旧 RC | `0.1.5-rc.1`, `0.1.5-rc.2`, `0.1.5-rc.3` | `0.1.30-rc.1` |
+| 保留旧 RC | `0.1.2-rc.1` | `0.1.30-rc.1` |
+| 开发者测试 Alpha | `0.1.2-alpha.5` | `0.1.30-rc.1` |
+| 保留旧 Alpha | `0.1.2-alpha.2` | `0.1.30-rc.1` |
+| 更新的宿主 | `0.2.1-rc.4`、`0.2.1-rc.5` 及之后版本 | `0.1.30-rc.1` |
 
-除最后一行外均为 CI 测试矩阵。`0.2.1-rc.4` 及之后发布的 Harness 都可以直接安装；`0.2.1-rc.5` 已在本地 macOS 跑通完整运行场景，尚未加入 CI 矩阵。
+CI 验证表中最后一行之前的精确宿主版本。安装器也接受达到最低版本要求的其他宿主。
 
 ### 桌面端
 
@@ -91,7 +91,7 @@ github:NanmiCoder/dsh-agent-teams
 
 安装完成后点击「立即启用」；宿主提示需要重启时，重启桌面应用。无需关闭兼容检查或全局发布等待期规则。
 
-**本地 0.1.29-rc.1 候选：** 包含尚未完成验收的 DSH `0.2.2-alpha.3` 源码适配。只能在隔离 Profile 中使用经过验证的候选 TGZ；上方 npm 安装说明不安装本候选。Windows 与 DSH `0.2.2-rc.1` 运行验收仍待完成。
+**本地 0.1.30-rc.1 候选：** 包含尚未完成验收的 DSH `0.2.2-rc.2` 源码适配。只能在隔离 Profile 中使用经过验证的候选 TGZ；上方 npm 安装说明不安装本候选。Windows 与 DSH `0.2.2-rc.1` 运行验收仍待完成。
 
 桌面端自带 Harness 内核与包管理器，升级全局 CLI 不会升级桌面端；普通独立 CLI 不能管理桌面 profile，桌面端自带的 CLI carrier 在此版本可以管理。当前精确目标是已发布的 `0.2.1-rc.2`，仍属于 RC；此前源码预测的 `0.2.0` 已退出支持声明。详见[迁移验收记录](./docs/harness-0.2.1-rc.2/README.md)。
 

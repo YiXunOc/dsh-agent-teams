@@ -120,6 +120,11 @@ await test('native SubagentRuntime keeps its receiver through FIFO delivery and 
       accepted.push({ path: 'queue', parent, id, body, source: provenance })
       return 'accepted'
     },
+    async deliverPrompt(id, body, options) {
+      assert.equal(this, manager)
+      accepted.push({ path: options.delivery, id, body, source: options.source })
+      return 'accepted'
+    },
     async sendMessage(parent, id, body) {
       assert.equal(this, manager)
       accepted.push({ path: 'steer', parent, id, body })
