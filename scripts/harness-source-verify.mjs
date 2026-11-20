@@ -68,7 +68,7 @@ export function discoverWorkspacePackages(host, trackedFiles) {
 
 /** Reject a candidate claim for any checkout other than the exact recorded source. */
 export function selectSourceCandidate(policy, candidateVersion, sourceCommit, sourceClean) {
-    const candidates = policy.sourceCandidates ?? [];
+    const candidates = [...policy.sourceCandidates ?? [], ...policy.supportedHosts?.filter(entry => entry.sourceVerification).map(entry => ({ version: entry.version, ...entry.sourceVerification })) ?? []];
     const candidate = candidateVersion
         ? candidates.find(entry => entry.version === candidateVersion)
         : candidates.find(entry => entry.commit === sourceCommit);

@@ -1,8 +1,26 @@
 {
   "schemaVersion": 1,
-  "recommendedHost": "0.2.1-rc.2",
+  "recommendedHost": "0.2.2-rc.5",
   "previewTag": "next",
   "supportedHosts": [
+    {
+      "version": "0.2.2-rc.5",
+      "track": "recommended",
+      "sourceVerification": {
+        "repository": "https://github.com/deepseek-ai/deepseek-harness",
+        "commit": "9531c1225141caecb23506e772d5460beffccc76",
+        "evidence": "docs/dsh-0.2.2-rc.5-source-compatibility.md"
+      }
+    },
+    {
+      "version": "0.2.2-rc.2",
+      "track": "preview",
+      "sourceVerification": {
+        "repository": "https://github.com/deepseek-ai/deepseek-harness",
+        "commit": "f465522af5af79f40073c93dfbb21fc539ab2a57",
+        "evidence": "docs/dsh-0.2.2-rc.2-source-compatibility.md"
+      }
+    },
     {
       "version": "0.2.2-rc.1",
       "track": "preview"
@@ -13,7 +31,7 @@
     },
     {
       "version": "0.2.1-rc.2",
-      "track": "recommended"
+      "track": "legacy"
     },
     {
       "version": "0.2.1-rc.1",
@@ -124,12 +142,6 @@
       "repository": "https://github.com/deepseek-ai/deepseek-harness",
       "commit": "ae40ccc5b04e1e0da80e3b1112d368ab3c9f0b70",
       "evidence": "docs/dsh-0.2.2-alpha.3-source-compatibility.md"
-    },
-    {
-      "version": "0.2.2-rc.2",
-      "repository": "https://github.com/deepseek-ai/deepseek-harness",
-      "commit": "f465522af5af79f40073c93dfbb21fc539ab2a57",
-      "evidence": "docs/dsh-0.2.2-rc.2-source-compatibility.md"
     }
   ]
 }

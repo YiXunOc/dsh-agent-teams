@@ -14,7 +14,7 @@ import type { Agent, AgentOptions } from '@deepseek-ai/dsh-agent'
 import type { ContentBlock, MessageId, MessageSource, StreamChunk } from '@deepseek-ai/dsh-llm'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import * as dshSession from '@deepseek-ai/dsh-session'
-import type { Session, SessionEvent, SessionId } from '@deepseek-ai/dsh-session'
+import type { Session, SessionEvent, SessionId, SessionLogOffset } from '@deepseek-ai/dsh-session'
 import { SubagentError } from '@deepseek-ai/dsh-subagent'
 import { BUILTIN_DENY_TOOLS, resolveMemberToolFilter, type MemberToolFilter } from './tool-policies.ts'
 
@@ -49,6 +49,89 @@ interface RuntimeBoundary {
   [hostPromptDeliver]?: Deliver
 }
 
+/**
+ * Audited 0.2.2-rc.2 tree manager seam. Upstream removed the symbol adapter
+ * without a public host-authored FIFO replacement. All native model/browser
+ * delivery converges on deliverToMember; keep that receiver, authorization,
+ * cancellation, provenance and wake/restore transaction intact.
+ * Source: dsh-v0.2.2-rc.2 subagent/src/{index,manager}.ts.
+ */
+interface TreeActivation {
+  childId: SessionId
+  root: Agent
+  ancestors: readonly SessionId[]
+}
+interface TreeDeliveryOptions {
+  source: MessageSource
+  signal: AbortSignal
+  delivery: 'queue' | 'steer'
+  authorize?: () => void
+}
+type TreeDeliver = (root: Agent, childId: SessionId, content: ContentBlock[], options: TreeDeliveryOptions) => Promise<MessageId>
+interface TreeManager {
+  deliverToMember: TreeDeliver
+  resident: ReadonlyMap<SessionId, TreeActivation>
+  dispose: (activation: TreeActivation) => Promise<void>
+}
+interface TreeBoundary {
+  rootOf: (caller: Agent) => Agent
+  manager: TreeManager
+}
+interface TreeWork {
+  root: Agent
+  branch: readonly SessionId[]
+  controller: AbortController
+  settled: Promise<void>
+}
+const treeWork = new WeakMap<TreeManager, Set<TreeWork>>()
+
+function treeBoundary(runtime: Context['subagents']): TreeBoundary | undefined {
+  const tree = runtime as unknown as TreeBoundary & { prompt?: unknown }
+  if (typeof tree.rootOf !== 'function' || typeof tree.prompt !== 'function') return undefined
+  // Older RC managers expose rootOf/prompt but not the audited tree activation
+  // contract; keep them on their direct host delivery adapter.
+  if (typeof tree.manager?.deliverToMember !== 'function') return undefined
+  if (typeof tree.manager.dispose !== 'function' || !(tree.manager.resident instanceof Map)) {
+    return unsupported('missing audited tree delivery manager')
+  }
+  return tree
+}
+
+/** Track exact branch work before its first await so a targeted stop can join it. */
+function trackTreeWork<T>(
+  manager: TreeManager, root: Agent, branch: readonly SessionId[], signal: AbortSignal,
+  operation: (signal: AbortSignal) => Promise<T>,
+): Promise<T> {
+  const pending = treeWork.get(manager) ?? new Set<TreeWork>()
+  treeWork.set(manager, pending)
+  const controller = new AbortController()
+  let finish!: () => void
+  const settled = new Promise<void>(resolve => { finish = resolve })
+  const work = { root, branch, controller, settled }
+  pending.add(work)
+  try {
+    return operation(AbortSignal.any([signal, controller.signal])).finally(() => { pending.delete(work); finish() })
+  } catch (error) {
+    pending.delete(work)
+    finish()
+    throw error
+  }
+}
+
+function deliverTreePrompt(
+  runtime: Context['subagents'], tree: TreeBoundary, parent: Agent, childId: SessionId,
+  content: ContentBlock[], source: MessageSource, signal: AbortSignal, delivery: 'queue' | 'steer',
+): Promise<MessageId> {
+  const root = tree.rootOf.call(runtime, parent)
+  return tree.manager.deliverToMember.call(tree.manager, root, childId, content, {
+    source, signal, delivery,
+    // Recheck the exact live caller immediately before native inbox acceptance.
+    authorize: () => {
+      if (tree.rootOf.call(runtime, parent) !== root) throw new SubagentError('AgentTeams caller left its subagent tree', 'UNAUTHORIZED')
+    },
+  })
+}
+
 /** Version-independent creation contract; legacy-only options stay at this seam. */
 export interface MemberStartSpec {
   provider: string
@@ -79,7 +162,7 @@ export async function startMember(runtime: Context['subagents'], spec: MemberSta
   const managed = typeof host.startActivation === 'function'
   if (managed) {
     const { persona: _persona, toolFilter: _filter, ...request } = spec.request
-    const activationSpec = 'manager' in boundary(runtime) || typeof boundary(runtime).deliverPrompt === 'function'
+    const activationSpec = treeBoundary(runtime) !== undefined || typeof boundary(runtime).manager?.deliverPrompt === 'function' || typeof boundary(runtime).deliverPrompt === 'function'
       ? { provider: spec.provider, label: spec.label, signal: spec.signal, ...request, delivery: 'parent' as const }
       : { ...spec, request, delivery: 'parent' as const }
     const activation = await host.startActivation!.call(runtime, activationSpec as Parameters<NonNullable<CreationBoundary['startActivation']>>[0])
@@ -95,6 +178,7 @@ export async function startMember(runtime: Context['subagents'], spec: MemberSta
 /** Wrap every available creation API, restoring only this plugin's own methods. */
 export function guardSubagentCreation(ctx: Context, check: (parent: Agent) => void): void {
   const runtime = ctx.subagents as unknown as CreationBoundary
+  const tree = treeBoundary(ctx.subagents)
   ctx.effect(() => {
     const disposers: (() => void)[] = []
     for (const key of ['start', 'startContinuable', 'startActivation'] as const) {
@@ -102,10 +186,17 @@ export function guardSubagentCreation(ctx: Context, check: (parent: Agent) => vo
       if (typeof original !== 'function') continue
       const descriptor = Object.getOwnPropertyDescriptor(runtime, key)
       const guarded = async (...args: unknown[]): Promise<unknown> => {
-        const request = key === 'start' ? args[1] : key === 'startContinuable'
-          || (key === 'startActivation' && !('manager' in boundary(ctx.subagents)) && typeof boundary(ctx.subagents).deliverPrompt !== 'function')
-          ? (args[0] as MemberStartSpec).request : args[0]
-        check((request as MemberStartSpec['request']).parent)
+        const request = key === 'start' ? args[1] : key === 'startActivation' && (tree !== undefined || typeof boundary(ctx.subagents).manager?.deliverPrompt === 'function' || typeof boundary(ctx.subagents).deliverPrompt === 'function')
+          ? args[0] : (args[0] as MemberStartSpec).request
+        const parent = (request as MemberStartSpec['request']).parent
+        check(parent)
+        if (key === 'startActivation' && tree !== undefined) {
+          const spec = args[0] as { signal: AbortSignal }
+          const root = tree.rootOf.call(ctx.subagents, parent)
+          const branch = [parent.id, ...tree.manager.resident.get(parent.id)?.ancestors ?? []]
+          return trackTreeWork(tree.manager, root, branch, spec.signal, signal =>
+            Reflect.apply(original, ctx.subagents, [{ ...spec, signal }]) as Promise<unknown>)
+        }
         return Reflect.apply(original, ctx.subagents, args)
       }
       Object.defineProperty(runtime, key, { value: guarded, writable: true, configurable: true })
@@ -227,13 +318,45 @@ export function onAgentReady(ctx: Context, listener: (agent: Agent, vetoable: bo
   return () => { stopCreated(); stopLegacy() }
 }
 
-/** Read child-owned history, excluding any descriptor inherited from a parent. */
-export function sessionOwnEvents(session: Session): readonly SessionEvent[] {
+function legacyOwnSessionEvents(session: Session): readonly SessionEvent[] {
   const current = session as unknown as { ownEvents?: () => readonly SessionEvent[] }
   if (typeof current.ownEvents === 'function') return current.ownEvents.call(session)
   const legacy = session as unknown as { events?: readonly SessionEvent[]; header: { seedLength?: number } }
   if (!Array.isArray(legacy.events)) return unsupported('missing ownEvents/legacy session log')
   return legacy.events.slice(legacy.header.seedLength ?? 0)
+}
+
+/**
+ * Search child-owned history in bounded reads on hosts with ranged snapshots.
+ * Stop at the first match in the requested direction without copying the full log.
+ */
+export function findOwnSessionEvent(
+  session: Session,
+  matches: (event: SessionEvent) => boolean,
+  options: { order?: 'oldest' | 'newest'; fromSeq?: number } = {},
+): SessionEvent | undefined {
+  const { order = 'oldest', fromSeq = 0 } = options
+  const start = Math.max(session.inheritedEventCount, fromSeq)
+  const end = session.seq
+  const search = (events: readonly SessionEvent[]) => {
+    if (order === 'oldest') return events.find(matches)
+    for (let i = events.length - 1; i >= 0; i--) {
+      const event = events[i]!
+      if (matches(event)) return event
+    }
+  }
+  if (typeof session.snapshotEvents !== 'function' || !Number.isSafeInteger(start) || !Number.isSafeInteger(end)) {
+    return search(legacyOwnSessionEvents(session))
+  }
+  const batchSize = 256
+  let cursor: number = order === 'oldest' ? start : end
+  while (order === 'oldest' ? cursor < end : cursor > start) {
+    const from = order === 'oldest' ? cursor : Math.max(start, cursor - batchSize)
+    const to = order === 'oldest' ? Math.min(end, cursor + batchSize) : cursor
+    const event = search(session.snapshotEvents(from as SessionLogOffset, to as SessionLogOffset))
+    if (event !== undefined) return event
+    cursor = order === 'oldest' ? to : from
+  }
 }
 
 /** Legacy hosts log each chunk separately; current hosts embed the committed stream. */
@@ -252,6 +375,15 @@ export function outputLimitTurn(event: SessionEvent): number | undefined {
   }
 }
 
+/** rc.2 summaries use tree names; the new structured reason owns the outcome. */
+export function successfulSubagentSettlement(source: MessageSource | undefined): source is Extract<MessageSource, { kind: 'subagent-settled' }> {
+  if (source?.kind !== 'subagent-settled') return false
+  const current = source as typeof source & { stopReason?: string }
+  return current.stopReason === undefined
+    ? source.summary === `Background subagent ${source.senderSessionId} finished and will do no further work unless you send it more.`
+    : current.stopReason === 'completed'
+}
+
 /** Install before the first request, including cold resume, with HMR cleanup. */
 export function installContinuableMemberSetup(ctx: Context, setup: Setup): void {
   const runtime = boundary(ctx.subagents)
@@ -265,7 +397,7 @@ export function installContinuableMemberSetup(ctx: Context, setup: Setup): void 
     })
     return
   }
-  if (typeof runtime.manager?.deliverPrompt !== 'function' && typeof runtime.deliverPrompt !== 'function'
+  if (treeBoundary(ctx.subagents) === undefined && typeof runtime.manager?.deliverPrompt !== 'function' && typeof runtime.deliverPrompt !== 'function'
     && ((typeof runtime[hostPromptQueue] !== 'function' && typeof runtime[hostPromptDeliver] !== 'function') || typeof runtime.sendMessage !== 'function')) {
     return unsupported('missing continuable setup and modern host queue')
   }
@@ -330,6 +462,8 @@ export async function queueMemberPrompt(
 ): Promise<MessageId> {
   const host = boundary(runtime)
   const source = agentTeamsSource({ kind: 'agent-teams' }, observedSessionFormatVersion(parent))
+  const tree = treeBoundary(runtime)
+  if (tree !== undefined) return deliverTreePrompt(runtime, tree, parent, childId, content, source, signal, 'queue')
   if (typeof host.followup === 'function') {
     return host.followup.call(runtime, parent, childId, content, { source, signal })
   }
@@ -349,6 +483,8 @@ export async function steerMemberPrompt(
 ): Promise<MessageId> {
   const host = boundary(runtime)
   const source = agentTeamsSource({ kind: 'agent-teams' }, observedSessionFormatVersion(live ?? parent))
+  const tree = treeBoundary(runtime)
+  if (tree !== undefined) return deliverTreePrompt(runtime, tree, parent, childId, content, source, signal, 'steer')
   if (typeof host.manager?.deliverPrompt === 'function') return host.manager.deliverPrompt(childId, content, { source, signal, delivery: 'steer' })
   if (typeof host.deliverPrompt === 'function') return host.deliverPrompt.call(runtime, childId, content, { source, signal, delivery: 'steer' })
   const deliver = host[hostPromptDeliver]
@@ -370,6 +506,35 @@ export function guardSubagentDelivery(
   ctx: Context, isRetired: (sender: Agent | undefined, targetId: SessionId) => Promise<boolean>,
 ): void {
   const runtime = ctx.subagents
+  const tree = treeBoundary(runtime)
+  if (tree !== undefined) {
+    const manager = tree.manager
+    ctx.effect(() => {
+      const original = manager.deliverToMember
+      const descriptor = Object.getOwnPropertyDescriptor(manager, 'deliverToMember')
+      let active = true
+      const guarded: TreeDeliver = async (root, childId, content, options) => {
+        if (!active) return original.call(manager, root, childId, content, options)
+        const branch = [childId, ...manager.resident.get(childId)?.ancestors ?? []]
+        return trackTreeWork(manager, root, branch, options.signal, async signal => {
+          signal.throwIfAborted()
+          if (await isRetired(root, childId)) {
+            throw new SubagentError(`AgentTeams member "${childId}" was retired and cannot be resumed`, 'NOT_RESUMABLE')
+          }
+          signal.throwIfAborted()
+          return original.call(manager, root, childId, content, { ...options, signal })
+        })
+      }
+      manager.deliverToMember = guarded
+      return () => {
+        active = false
+        if (Object.getOwnPropertyDescriptor(manager, 'deliverToMember')?.value !== guarded) return
+        if (descriptor === undefined) Reflect.deleteProperty(manager, 'deliverToMember')
+        else Object.defineProperty(manager, 'deliverToMember', descriptor)
+      }
+    }, 'agent-teams: tree retired member guard')
+    return
+  }
   const host = boundary(runtime)
   const legacy = host.followup
   const queue = host[hostPromptQueue]
@@ -553,6 +718,22 @@ export async function startMemberWithLenientFilter<T>(
 
 /** Close exactly the selected members and their resident descendants. */
 export async function drainMemberChildren(runtime: Context['subagents'], parent: Agent, ids: readonly SessionId[]): Promise<void> {
+  const tree = treeBoundary(runtime)
+  if (tree !== undefined) {
+    const root = tree.rootOf.call(runtime, parent)
+    const selected = new Set(ids)
+    // The native tree-wide drain also stops unrelated siblings and permanently
+    // closes the captain. Join only work in the selected creation branches.
+    const pending = [...treeWork.get(tree.manager) ?? []].filter(work => work.root === root && work.branch.some(id => selected.has(id)))
+    for (const work of pending) work.controller.abort()
+    await Promise.all(pending.map(work => work.settled))
+    const targets = [...tree.manager.resident.values()].filter(item => item.root === root
+      && item.ancestors.includes(parent.id) && (selected.has(item.childId) || item.ancestors.some(id => selected.has(id))))
+    const results = await Promise.allSettled(targets.map(item => tree.manager.dispose.call(tree.manager, item)))
+    const failures = results.flatMap(result => result.status === 'rejected' ? [result.reason as unknown] : [])
+    if (failures.length) throw new AggregateError(failures, 'AgentTeams member teardown failed')
+    return
+  }
   const host = runtime as unknown as {
     drainChildren?: (parent: Agent, ids: readonly SessionId[]) => Promise<void>
     drainContinuableChildren?: (parent: Agent, ids: readonly SessionId[]) => Promise<void>

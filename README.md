@@ -36,11 +36,9 @@ Ask in natural language. The plugin provides the team protocol, 14 coordination 
 
 ## Releases
 
-[Latest release](https://github.com/NanmiCoder/dsh-agent-teams/releases/latest) fixes installation on Harness `0.2.1-rc.4`, `0.2.1-rc.5` (npm `latest`) and later releases. The plugin now declares only a minimum host (`>=0.1.2-alpha.2`) instead of listing tested versions, so a new Harness release no longer blocks installation. Install from npm with the exact version shown below; Git installs use the default branch. The recommended Harness host remains `0.2.1-rc.2`. See the [tested matrix](./compatibility.json) and [release notes](./release-notes/v0.1.30-rc.1.md).
+**LOCAL SOURCE CANDIDATE `0.1.32-rc.1`: not published or Windows Portable accepted.** This dev-portable integration includes [upstream release](./release-notes/v0.1.31.md) and preserves local member isolation and recovery. Exact Harness source: `0.2.2-rc.5` at `9531c1225141caecb23506e772d5460beffccc76`. The upstream npm/GitHub install routes do not install this candidate. See [local verification](./docs/dsh-0.2.2-rc.5-source-compatibility.md).
 
-**LOCAL-ONLY 0.1.30-rc.1 CANDIDATE — NOT PUBLISHED OR WINDOWS-ACCEPTED.** Exact DSH `0.2.2-rc.2` source target: `f465522af5af79f40073c93dfbb21fc539ab2a57`. See [rc.2 evidence](./docs/dsh-0.2.2-rc.2-source-compatibility.md).
-
-[v0.1.30-rc.1](./release-notes/v0.1.30-rc.1.md) updates managed member activation, host-authored prompt delivery and stop semantics for alpha.3. This local-only candidate is not published to npm; upstream v0.1.30-rc.1 uses npm `latest`; the recommended Harness host remains `0.2.1-rc.2`. See the exact [support matrix](./compatibility.json) and [verification scope](./docs/maintenance-workflow.md).
+[Latest release](https://github.com/NanmiCoder/dsh-agent-teams/releases/latest) fixes repeated task dispatch after guidance, preserves member prompts in inline plans, and bounds session history reads. Harness `0.2.2-rc.5` is the recommended host. See the [tested matrix](./compatibility.json) and [release notes](./release-notes/v0.1.32-rc.1.md).
 
 ## Why AgentTeams?
 
@@ -59,77 +57,13 @@ The conversation card and activity panel use Harness's official locale service. 
 
 ## Install and choose versions
 
-**Recommended pair: DeepSeek Harness `0.2.1-rc.2` + AgentTeams `0.1.30-rc.1`. The host remains an RC.**
+This checkout is the unpublished local candidate **AgentTeams `0.1.32-rc.1`**. It integrates the [author release](./release-notes/v0.1.31.md), whose recommended host is Harness `0.2.2-rc.5`, and preserves dev-portable changes. Upstream npm and GitHub installation routes install the author's release, not this candidate.
 
-| Use case | DeepSeek Harness | AgentTeams plugin |
-| --- | --- | --- |
-| **Recommended** | **`0.2.1-rc.2`** | **`0.1.30-rc.1`** |
-| Preview host | `0.2.1-rc.3` | `0.1.30-rc.1` |
-| Previous recommended RC | `0.2.1-rc.1`, `0.2.0-rc.2`, `0.1.7-rc.2` | `0.1.30-rc.1` |
-| Legacy RC | `0.1.5-rc.1`, `0.1.5-rc.2`, `0.1.5-rc.3` | `0.1.30-rc.1` |
-| Retaining an older RC | `0.1.2-rc.1` | `0.1.30-rc.1` |
-| Developer Alpha testing | `0.1.2-alpha.5` | `0.1.30-rc.1` |
-| Retaining an older Alpha | `0.1.2-alpha.2` | `0.1.30-rc.1` |
-| Newer hosts | `0.2.1-rc.4`, `0.2.1-rc.5` and later | `0.1.30-rc.1` |
+Use the [source verification report](./docs/dsh-0.2.2-rc.5-source-compatibility.md) to distinguish peer admission, static checks, Linux runtime evidence and Windows Portable acceptance. This task does not install the candidate into a user profile. Do not use its local version as an npm install spec.
 
-CI verifies the exact hosts listed above the last row. The installer accepts other hosts at or above the minimum version.
+For published installation, follow the [author release notes](./release-notes/v0.1.31.md) and [maintenance guide](./docs/maintenance-workflow.md). Desktop manages its embedded Harness independently of the global CLI. Stop and restart the intended host profile after an authorized plugin update; then refresh the browser.
 
-### Desktop app
-
-In the app sidebar, open **Plugins → Add plugin**. You can install directly from GitHub by pasting this repository URL into the plugin input, without a version, tag, or commit suffix:
-
-```text
-https://github.com/NanmiCoder/dsh-agent-teams
-```
-
-This installs from the default branch and is available immediately after release. The equivalent shorthand is also supported:
-
-```text
-github:NanmiCoder/dsh-agent-teams
-```
-
-For the upstream published release, use the exact version linked in its release notes, not this unpublished local candidate. Desktop's pnpm 11 defaults to a 24-hour minimum release age: for 24 hours after a release, a bare package name or `@latest` installs the previous version even when the preview shows the newest one, and the installation fails if that version is incompatible with your host. An exact version installs immediately. Changing registry mirrors does not remove this policy. GitHub access is required for the Git route; it may contain newer code than npm.
-
-Install it, then choose **Enable now**. If the host asks for a restart, restart the desktop app. Do not disable compatibility checks or the global release-age policy to install the plugin.
-
-**Local 0.1.30-rc.1 candidate:** includes unverified DSH `0.2.2-rc.2` adaptation. Use only the separately verified candidate TGZ in an isolated Profile; the upstream installation instructions above do not install this candidate. Windows and DSH `0.2.2-rc.1` runtime acceptance remain pending.
-
-The desktop app supplies its own Harness core and package manager. Upgrading the global CLI does not upgrade that core, and an ordinary standalone CLI cannot manage its desktop profile. The CLI carrier installed by the desktop app can manage that profile in `0.2.1-rc.2`. Check the embedded core against the compatibility list. Harness `0.2.1-rc.2` is now the exact published target; its RC status is unchanged. The earlier source-only `0.2.0` prediction is no longer a support declaration. See the [release migration evidence](./docs/harness-0.2.1-rc.2/README.md).
-
-### CLI / Web: 1. Install DeepSeek Harness
-
-```sh
-npm install --global @deepseek-ai/dsh
-dsh --version
-```
-
-The command selects the host's npm `latest`; check `dsh --version` against the support matrix after upgrading. Alpha is opt-in: select an exact Alpha version from the table and lock all host dependencies as described in the [maintenance guide](./docs/maintenance-workflow.md).
-
-### CLI / Web: 2. Install the AgentTeams plugin
-
-The local integration candidate is not on npm. Use its verified TGZ only in a disposable Profile; consult the upstream release notes for published-version npm commands.
-
-For an explicitly authorized isolated CLI Profile, provide the local TGZ as an absolute path to the pinned Host CLI; do not install the new candidate by a bare package name from npm.
-
-For a CLI-managed installation, replace `web` with your active CLI profile. **Stop and restart that profile's Harness process, then refresh the browser.** Installing the plugin does not upgrade Harness; the host and plugin have independent `latest` channels.
-
-Alternatively, install or update from the latest GitHub default branch without a tag or commit suffix:
-
-```sh
-dsh plugin --profile web add github:NanmiCoder/dsh-agent-teams
-```
-
-To update, run the command again with the new version, then restart the profile; a bare package name can retain an already installed exact version. For 24 hours after a release, a bare package name or `@latest` installs the previous version. If a registry mirror has not synced the release, append `--registry=https://registry.npmjs.org` to the npm command. GitHub default-branch code may be newer than npm `latest`. The default branch includes the verified server, client, and type build outputs in `lib/`. The repository distributes these outputs so installation does not need a `prepare` hook or build-script approval. Source maintainers must run `pnpm build` and update the committed outputs whenever the source changes. Existing npm releases remain immutable.
-
-For a manually cloned checkout, run `pnpm install --frozen-lockfile` and `pnpm build` after pulling, then restart the corresponding Harness process. Updating Git alone does not update local build output. See the [maintenance guide](./docs/maintenance-workflow.md).
-
-> For `0.1.0-*` / `0.1.1-*` hosts older than `0.1.2-alpha.2`, keep a working pair and follow the [older-version and diagnostic guide](./docs/maintenance-workflow.md).
-
-See the full [compatibility matrix](./compatibility.json), [source installation and Alpha testing guide](./docs/maintenance-workflow.md), and [verification coverage and platform limits](./docs/maintenance-2026-09-06/release/README.md).
-
-Then ask for a team directly:
-
-> Use AgentTeams to review the commits after v0.5.3 from performance, security, and product perspectives. Return one consolidated report.
+The inherited [compatibility matrix](./compatibility.json) records upstream tested hosts. Its open minimum `engines.dsh` and DSH peer `*` policy permit installation but do not prove this merged candidate on every listed host. Older source pins remain historical evidence.
 
 ## View teams in the workspace
 

@@ -149,10 +149,12 @@ export function apply(ctx) {
     record({ event: 'stability-reassign-passed', sameMember: true, staleInputExcluded: true });
     const liveWorker = ctx.agents.get(workerId);
     const start = (parent, label) => {
-      const spec = { provider: 'spawn', label, request: { parent, prompt: [{ type: 'text', text: label }], maxDepth: 3, agentOptions: { provider: 'runtime-lab', model: 'fixture-model' } }, signal: new AbortController().signal };
-      return typeof ctx.subagents.startActivation === 'function'
-        ? ctx.subagents.startActivation({ provider: spec.provider, label: spec.label, ...spec.request, signal: spec.signal, delivery: 'caller' })
-        : ctx.subagents.startContinuable(spec);
+      const request = { parent, prompt: [{ type: 'text', text: label }], maxDepth: 3, agentOptions: { provider: 'runtime-lab', model: 'fixture-model' } };
+      return (ctx.subagents.startActivation ?? ctx.subagents.startContinuable).call(ctx.subagents, {
+        delivery: 'caller', provider: 'spawn', label,
+        ...typeof ctx.subagents.rootOf === 'function' || typeof ctx.subagents.manager?.deliverPrompt === 'function' ? request : { request },
+        signal: new AbortController().signal,
+      });
     };
     const grandchild = await start(liveWorker, 'historical-nested-branch');
     const sibling = await start(captain.agent, 'unrelated-sibling');
@@ -170,19 +172,18 @@ export function apply(ctx) {
     assert.equal(siblingAgent.status, 'running', 'unrelated sibling must survive selected teardown');
     const content = [{ type: 'text', text: 'MUST_NOT_RESUME_ARCHIVED_MEMBER' }], signal = new AbortController().signal;
     const runtime = ctx.subagents;
-    const deliver = runtime.manager?.deliverPrompt?.bind(runtime.manager);
-    await assert.rejects(() => typeof deliver === 'function' ? deliver(workerId, content, { source: { kind: 'user' }, signal, delivery: 'queue' })
-      : typeof runtime.followup === 'function' ? runtime.followup(captain.agent, workerId, content, { source: { kind: 'user' }, signal })
+    if (typeof runtime.rootOf === 'function') {
+      await assert.rejects(() => runtime.prompt({ childSessionId: workerId, content, delivery: 'queue', requestId: randomUUID() }, signal), { code: 'subagent/not-resumable' });
+      await assert.rejects(() => runtime.sendMessage(captain.agent, workerId, content, { signal }), { code: 'NOT_RESUMABLE' });
+    } else if (typeof runtime.manager?.deliverPrompt === 'function') {
+      await assert.rejects(() => runtime.manager.deliverPrompt(workerId, content, { source: { kind: 'user' }, signal, delivery: 'queue' }), /retired/);
+    } else await assert.rejects(() => typeof runtime.followup === 'function' ? runtime.followup(captain.agent, workerId, content, { source: { kind: 'user' }, signal })
       : typeof runtime[Symbol.for('dsh.subagent.deliverPrompt')] === 'function' ? runtime[Symbol.for('dsh.subagent.deliverPrompt')](captain.agent, workerId, content, { kind: 'user' }, signal, 'queue')
       : runtime[Symbol.for('dsh.subagent.queuePrompt')](captain.agent, workerId, content, { kind: 'user' }, signal), /retired/);
     assert.equal(requests.filter(r => r.sessionId !== captainId && r.sessionId !== sibling.childId).length, callsBefore);
-    if (typeof ctx.subagents.drainChildren === 'function') {
-      await ctx.subagents.drainChildren(captain.agent, [sibling.childId]);
-    } else if (typeof ctx.subagents.drainContinuableChildren === 'function') {
-      await ctx.subagents.drainContinuableChildren(captain.agent, [sibling.childId]);
-    } else {
-      await sibling.dispose();
-    }
+    if (typeof runtime.rootOf === 'function') await sibling.dispose();
+    else if (typeof (ctx.subagents.drainChildren ?? ctx.subagents.drainContinuableChildren) === 'function') await (ctx.subagents.drainChildren ?? ctx.subagents.drainContinuableChildren).call(ctx.subagents, captain.agent, [sibling.childId]);
+    else await sibling.dispose();
     await captain.agent.whenIdle();
     record({ event: 'stability-archive-passed', pendingMessagesCleared: 32, descendantsStopped: true, siblingPreserved: true, retiredResumeRejected: true });
     const beforeBatchRequests = requests.filter(r => r.sessionId !== captainId).length;

@@ -22,6 +22,9 @@ test('candidate acceptance requires the policy SHA and a clean source checkout',
     const policy = { supportedHosts: [{ version: '0.1.7-rc.2' }], sourceCandidates: [candidate] };
     assert.equal(selectSourceCandidate(policy, undefined, commit, true), candidate);
     assert.equal(selectSourceCandidate(policy, '0.2.0', commit, true), candidate);
+    const published = { supportedHosts: [{ version: '0.2.0', sourceVerification: { commit, repository: candidate.repository } }] };
+    assert.deepEqual(selectSourceCandidate(published, '0.2.0', commit, true), candidate);
+    assert.throws(() => selectSourceCandidate(published, '0.2.0', 'b'.repeat(40), true), /does not match/);
     assert.throws(() => selectSourceCandidate(policy, '0.1.7-rc.2', commit, true), /No matching/);
     assert.throws(() => selectSourceCandidate(policy, '0.2.0', 'b'.repeat(40), true), /does not match/);
     assert.throws(() => selectSourceCandidate(policy, '0.2.0', commit, false), /clean tracked/);
