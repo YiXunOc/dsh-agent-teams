@@ -36,9 +36,7 @@
 
 ## 版本更新
 
-**本地源码候选 `0.1.32-rc.1`：未发布，尚未完成 Windows Portable 验收。** 本 dev-portable 集成包含[作者版本](./release-notes/v0.1.31.md)，保留本地队员隔离和恢复逻辑。精确 Harness 源码：`0.2.2-rc.5`，提交 `9531c1225141caecb23506e772d5460beffccc76`。上游 npm/GitHub 安装入口不会安装此候选；请参阅[本地验证边界](./docs/dsh-0.2.2-rc.5-source-compatibility.md)。
-
-[最新发布](https://github.com/NanmiCoder/dsh-agent-teams/releases/latest) 修复指导消息导致的重复派工，保留一次性建队时的成员提示词，并按需读取长会话事件。推荐宿主为 Harness `0.2.2-rc.5`。详见[测试矩阵](./compatibility.json)和[发布说明](./release-notes/v0.1.32-rc.1.md)。
+**本地源码候选 `0.1.33-rc.2`：未发布，尚未完成 Windows Portable 验收。** 本分支合并作者 [`0.1.32`](./release-notes/v0.1.32.md)，保留 dev-portable 成员隔离与恢复，并另行验证 DSH `0.2.3-alpha.4` 源码候选。作者 npm/GitHub 安装入口不会安装本候选；已发布版本仍推荐 Harness `0.2.2-rc.5`。
 
 ## 为什么需要 AgentTeams？
 
@@ -46,6 +44,7 @@
 | --- | --- |
 | **队长式委派** | 当前会话负责建队、分配角色并汇总最终结果。 |
 | **可续聊成员** | 成员是可持续唤醒的 DSH 子 Agent，可以继续执行聚焦的后续轮次。 |
+| **成员交接** | 队长把进行中的任务转派给另一位成员时，接手成员会收到前任通过 `agent_teams_update_task(status="in_progress", output=...)` 主动记录的进度。 |
 | **带依赖的任务** | 任务有明确状态；依赖未完成时不能领取。 |
 | **自动续领与安全接管** | 成员空闲后自动领取下一项就绪任务；转派会撤销旧 attempt，冷恢复会重试遗留任务，迟到结果无法覆盖。 |
 | **成员直达消息** | 成员通过持久化邮箱直接联系队友或队长，不需要队长中转。 |
@@ -54,15 +53,9 @@
 
 对话卡片与活动面板接入 Harness 官方多语言服务，会随宿主在简体中文和英文之间实时切换；任务/成员状态、动态摘要、操作按钮、历史归档标识和无障碍文案都会同步更新，无需刷新页面，也不增加插件自己的语言设置。
 
-## 安装与版本选择
+## 安装此本地候选
 
-本 checkout 是尚未发布的本地候选 **AgentTeams `0.1.32-rc.1`**，合入[作者版本](./release-notes/v0.1.31.md)并保留 dev-portable 定制。作者当前推荐宿主为 Harness `0.2.2-rc.5`。上游 npm 和 GitHub 安装入口安装作者版本，不会安装本候选；不要把本地候选版本作为 npm 安装参数。
-
-[源码验证记录](./docs/dsh-0.2.2-rc.5-source-compatibility.md)分别说明 peer 准入、静态检查、Linux 运行证据和 Windows Portable 验收边界。本次不向任何用户 profile 安装候选。
-
-需要已发布安装方式时，参阅[作者发行说明](./release-notes/v0.1.31.md)及[维护指南](./docs/maintenance-workflow.md)。桌面端内嵌 Harness 与全局 CLI 独立管理；执行已授权的插件更新后，停止并重启目标 profile 的宿主，再刷新浏览器。
-
-继承的[兼容矩阵](./compatibility.json)记录作者验收过的宿主。开放下限 `engines.dsh` 和 DSH peer `*` 是安装准入条件，不代表当前合并候选在所有历史版本上均已实测。旧源码 SHA 仍作为历史证据保留。
+本源码候选尚未发布，仅可通过明确验证后的本地 TGZ 分发，npm 和作者 GitHub 默认分支不提供本候选，Windows Portable 尚未验收。作者正式版安装指引见[历史安装指南](./docs/author-v0.1.32-install.zh.md)。未完成目标运行时验证前，不要安装到正在使用的 Profile。
 
 ## 在工作区查看团队
 
@@ -114,7 +107,7 @@
         deny: [web_search]
 ```
 
-`memberMaxDepth` 默认 `0`，团队成员不能再创建子代理；显式设为 `1` 可允许一层后代，运行时和代码工具调用同样受限。默认成员统一通过团队消息汇报，避免再走宿主消息重复通知队长。无任务成员不调用模型；任务分配开启独立轮次，纠正消息进入最近的模型步骤。消息投递与读取分别记录；移除和归档必须等成员分支及待处理输入清理完成后才报告成功。
+`memberMaxDepth` 默认 `0`，团队成员不能再创建子代理。它按**成员相对**计数：`1` 允许成员的直接子代理，运行时和代码工具调用同样受限。它不能超过宿主的绝对委派深度预算：成员本身已占用宿主委派深度 `1`，因此要放行一层后代，还必须把宿主设置 `subagent.maxDepth`（**Plugins → Subagent → Limits → “Maximum recursion depth”**，或 profile Cordis patch 中 `subagent` 条目的 `config.maxDepth`）调到至少 `2`。实际可用后代层数为 `min(memberMaxDepth, max(0, hostMaxDepth − memberDepth))`；委派工具若显式配置了自己的 `maxDepth`，以工具为准；宿主设置改动在下一次委派尝试时生效。宿主因深度拒绝成员委派时，工具结果会给出本次尝试深度、当前上限以及需要调整的设置。默认成员统一通过团队消息汇报，避免再走宿主消息重复通知队长。无任务成员不调用模型；任务分配开启独立轮次，纠正消息进入最近的模型步骤。消息投递与读取分别记录；移除和归档必须等成员分支及待处理输入清理完成后才报告成功。
 
 `toolPolicies` 是部署方配置：按 id 复用的成员工具策略。成员只能“按 id 选择”——`agent_teams_add_member` 的 `tool_policy`、内联 `plan` 的成员行，或 profile 成员行的 `tool_policy`。队长模型只能选择已声明的策略，不能提交原始 allow/deny 列表，也不能在运行时新建策略。
 

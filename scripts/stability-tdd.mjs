@@ -161,7 +161,7 @@ await test('alpha.2 startActivation cannot bypass member-relative delegation lim
   await assert.rejects(h.ctx.subagents.startActivation({ request: { parent: worker } }), /delegation limit/)
   await h.ctx.subagents.startActivation({ request: { parent: captain } })
   assert.deepEqual(created, ['captain'])
-  effects.pop()()
+  for (const dispose of effects.reverse()) dispose()
   assert.deepEqual(Object.getOwnPropertyDescriptor(h.ctx.subagents, 'startActivation'), original)
   await h.ctx.subagents.startActivation({ request: { parent: worker } })
   assert.deepEqual(created, ['captain', 'worker'])

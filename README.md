@@ -36,9 +36,7 @@ Ask in natural language. The plugin provides the team protocol, 14 coordination 
 
 ## Releases
 
-**LOCAL SOURCE CANDIDATE `0.1.32-rc.1`: not published or Windows Portable accepted.** This dev-portable integration includes [upstream release](./release-notes/v0.1.31.md) and preserves local member isolation and recovery. Exact Harness source: `0.2.2-rc.5` at `9531c1225141caecb23506e772d5460beffccc76`. The upstream npm/GitHub install routes do not install this candidate. See [local verification](./docs/dsh-0.2.2-rc.5-source-compatibility.md).
-
-[Latest release](https://github.com/NanmiCoder/dsh-agent-teams/releases/latest) fixes repeated task dispatch after guidance, preserves member prompts in inline plans, and bounds session history reads. Harness `0.2.2-rc.5` is the recommended host. See the [tested matrix](./compatibility.json) and [release notes](./release-notes/v0.1.32-rc.1.md).
+**LOCAL SOURCE CANDIDATE `0.1.33-rc.2`: unpublished and not Windows Portable accepted.** It merges author release [`0.1.32`](./release-notes/v0.1.32.md), retains dev-portable member isolation and recovery, and targets a separately qualified DSH `0.2.3-alpha.4` source candidate. The author npm/GitHub install routes do not install this candidate. Harness `0.2.2-rc.5` remains the recommended published host.
 
 ## Why AgentTeams?
 
@@ -46,6 +44,7 @@ Ask in natural language. The plugin provides the team protocol, 14 coordination 
 | --- | --- |
 | **Captain-led delegation** | The current session creates the team, assigns roles, and consolidates the final result. |
 | **Durable members** | Members are continuable DSH sub-agents that can be woken for focused follow-up turns. |
+| **Worker handoff** | When a captain reassigns active work to another member, that member receives the progress the previous owner explicitly saved with `agent_teams_update_task(status="in_progress", output=...)`. |
 | **Dependency-aware tasks** | Tasks move through explicit states and cannot be claimed before their dependencies finish. |
 | **Automatic reuse and safe takeover** | Idle members claim the next ready task; reassignment revokes stale attempts before new work starts, and cold recovery retries stranded open attempts. |
 | **Direct messaging** | Members send durable mailbox messages directly to teammates or the captain—no relay required. |
@@ -55,15 +54,9 @@ Ask in natural language. The plugin provides the team protocol, 14 coordination 
 
 The conversation card and activity panel use Harness's official locale service. They follow live language changes between English and Simplified Chinese—including status labels, dynamic summaries, controls, archive markers, and accessibility text—without a page reload or a separate plugin setting.
 
-## Install and choose versions
+## Install this local candidate
 
-This checkout is the unpublished local candidate **AgentTeams `0.1.32-rc.1`**. It integrates the [author release](./release-notes/v0.1.31.md), whose recommended host is Harness `0.2.2-rc.5`, and preserves dev-portable changes. Upstream npm and GitHub installation routes install the author's release, not this candidate.
-
-Use the [source verification report](./docs/dsh-0.2.2-rc.5-source-compatibility.md) to distinguish peer admission, static checks, Linux runtime evidence and Windows Portable acceptance. This task does not install the candidate into a user profile. Do not use its local version as an npm install spec.
-
-For published installation, follow the [author release notes](./release-notes/v0.1.31.md) and [maintenance guide](./docs/maintenance-workflow.md). Desktop manages its embedded Harness independently of the global CLI. Stop and restart the intended host profile after an authorized plugin update; then refresh the browser.
-
-The inherited [compatibility matrix](./compatibility.json) records upstream tested hosts. Its open minimum `engines.dsh` and DSH peer `*` policy permit installation but do not prove this merged candidate on every listed host. Older source pins remain historical evidence.
+This unpublished source candidate is distributed only as an explicitly verified local TGZ, not through npm or the author GitHub default branch. It is not Windows Portable accepted. For published-version installation instructions, see [the author release installation guide](./docs/author-v0.1.32-install.md). Do not install this candidate into an active Profile without separate runtime verification.
 
 ## View teams in the workspace
 
@@ -129,7 +122,7 @@ Defaults work without extra setup. A trusted profile can override member behavio
         deny: [web_search]
 ```
 
-`memberMaxDepth` defaults to `0`: team members cannot create nested subagents. Set `1` to explicitly permit one descendant level; the limit also covers runtime/code-tool calls. Default members report through team messages only, avoiding duplicate native parent reports. Idle roster members make no model requests. Task assignments start distinct turns; coordination joins the nearest model step. Acceptance and consumption are tracked separately. Removal/archive drains the selected branch and its pending input before reporting success.
+`memberMaxDepth` defaults to `0`: team members cannot create nested subagents. It counts levels *relative to the member*: `1` permits a member's direct children, and the limit also covers runtime/code-tool calls. It cannot exceed the Host's absolute depth budget: a member already occupies Host delegation depth `1`, so allowing one descendant level also requires the Host setting `subagent.maxDepth` — **Plugins → Subagent → Limits → "Maximum recursion depth"**, or `config.maxDepth` on the `subagent` entry of the profile's Cordis patch — to be at least `2`. The effective number of descendant levels is `min(memberMaxDepth, max(0, hostMaxDepth − memberDepth))`; a delegation tool that declares its own `maxDepth` overrides the Host setting, and Host setting changes apply on the next delegation attempt. When the Host refuses a member's delegation because of depth, the tool result names the attempted depth, the current limit and the setting to raise. Default members report through team messages only, avoiding duplicate native parent reports. Idle roster members make no model requests. Task assignments start distinct turns; coordination joins the nearest model step. Acceptance and consumption are tracked separately. Removal/archive drains the selected branch and its pending input before reporting success.
 
 `toolPolicies` is owner configuration: reusable per-member tool policies keyed by id. A member *selects* one by id — `tool_policy` on `agent_teams_add_member`, a member row of an inline `plan`, or a profile member row. The Captain model can select a declared policy but can never submit raw allow/deny lists or invent one at runtime.
 

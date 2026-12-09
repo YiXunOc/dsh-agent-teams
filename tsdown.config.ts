@@ -113,12 +113,16 @@ const config: UserConfig = {
       return [
         `const css = ${JSON.stringify(code.toString())};`,
         `const tagId = ${JSON.stringify(`${PLUGIN_ID}/${basename(fileId)}`)};`,
-        'if (typeof document !== \'undefined\' && document.querySelector(\'style[data-plugin-css=\' + JSON.stringify(tagId) + \']\') === null) {',
-        '  const tag = document.createElement(\'style\');',
+        'if (typeof document !== \'undefined\') {',
+        // HMR keeps document.head alive across module factories. A fixed tag ID
+        // must replace stale CSS even when a rebuild changed CSS-module hashes.
+        '  const tags = [...document.querySelectorAll(\'style[data-plugin-css=\' + JSON.stringify(tagId) + \']\')];',
+        '  const tag = tags[0] ?? document.createElement(\'style\');',
         `  tag.dataset.plugin = ${JSON.stringify(PLUGIN_ID)};`,
         '  tag.dataset.pluginCss = tagId;',
-        '  tag.textContent = css;',
-        '  document.head.appendChild(tag);',
+        '  if (tag.textContent !== css) tag.textContent = css;',
+        '  if (tags.length === 0) document.head.appendChild(tag);',
+        '  for (const duplicate of tags.slice(1)) duplicate.remove();',
         '}',
         `export default ${JSON.stringify(classMap)};`,
       ].join('\n')

@@ -633,6 +633,14 @@ await test('alpha.4 spawn applies member persona and tool policy before its firs
   assert.equal(member.id, 'member-id')
 })
 
+await test('alpha.4 uses the session-store record writer for fresh member composition', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const source = await readFile(new URL('../src/members.ts', import.meta.url), 'utf8')
+  assert.match(source, /require\(['"]@deepseek-ai\/dsh-session-store['"]\)/, 'prefer the target Host writer package')
+  assert.match(source, /return store\.appendPluginRecord/, 'use the target Host writer when present')
+  assert.match(source, /if \(typeof old === 'function'\) return old/, 'retain the pre-split Host fallback')
+})
+
 await test('alpha.4 default member persists its effective deny policy for cold resume', async () => {
   let applied
   const ctx = scope({ subagents: {
